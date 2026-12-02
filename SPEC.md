@@ -229,7 +229,8 @@ This section is that place.
 
 | cluster        | operator address                               | in effect from | last slot |
 | -------------- | ---------------------------------------------- | -------------- | --------- |
-| `mainnet-beta` | `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy` | 2026-10-06     | none yet: current |
+| `mainnet-beta` | `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy` | 2026-10-06     | `476515136` (retired 2026-12-02) |
+| `mainnet-beta` | `HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL` | 2026-12-02     | none: current |
 | `devnet`       | none: ChartRunner does not anchor on devnet     |                |           |
 
 An address listed here is a public key only. The private key is never in this repository.
@@ -582,6 +583,7 @@ It does not prove:
 | 2026-11-03 | `battle` added: operator kind, id the 4-hour UTC window `YYYY-MM-DDTHH` (`HH` in `00 04 08 12 16 20`, a real date), count the number of leaves, at most 10000, leaf 7.5 (the former 7.5 is now 7.6). Vectors appended (`battle`, three valid and eleven invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes |
 | 2026-11-03 | the fills hash `fh` of cup and battle standings written down (7.2.1): SHA-256 of the canonical fill list in submission order plus the final sweep's liquidations. A clarification of what the app has computed since the first cup anchor; no existing anchor, leaf, schema or vector changed. Vectors appended (`fillsHash`: empty list, three fills, negative zero) |
 | 2026-12-02 | operator key rotation made safe (2.6): each retired operator address gets a last slot, and a memo it pays for after that slot is not an operator anchor; 2.4 rule 6 and the 2.5 scan apply it. No hash, memo, leaf, kind or vector changed; anchors so far all lie within the current operator's term |
+| 2026-12-02 | mainnet operator rotated (2.6): `68tW…mVhy` retired with last slot 476515136 (its last anchor is in slot 473562668), `HXsZ…2FdL` current. Verify with `--signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy@476515136 --signer HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL`. No anchor, hash or vector changed |
 
 ## 10. Legacy: the `cr1:` memo format
 
