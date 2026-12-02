@@ -2,6 +2,7 @@ import { verifyAgainstMemo, type VerifyFailureReason, type VerifyInput, type Ver
 import { parseMemo } from "./merkle.ts";
 import { KINDS, type SignerModel } from "./kinds.ts";
 import { checkTransactionSignatures } from "./sigcheck.ts";
+import { operatorTermsProblem, paidByOperator, type OperatorTerm } from "./operators.ts";
 
 // Reads the memo of an anchor transaction over plain JSON-RPC. There is no default endpoint: the caller supplies the URL
 // (any Solana RPC, including one they run), so the SDK never embeds a secret or a shared key. Any outage is a failure
@@ -63,6 +64,14 @@ export interface FetchMemoOptions {
    */
   expectSigner?: string;
   /**
+   * Operator key rotation (SPEC.md section 2.6): the published operator addresses with their last slots. For an operator
+   * kind, and for any text that is not a valid chartrunner:v1 memo, the fee payer must be one of them and the
+   * transaction's slot must be within that address's term. Not valid for user kinds (signer_mismatch). An invalid list
+   * (see operatorTermsProblem) is refused as signer_mismatch before any request. May be combined with expectSigner;
+   * then both must hold.
+   */
+  expectOperators?: readonly OperatorTerm[];
+  /**
    * Also fetch the wire transaction (base64) and verify its Ed25519 signatures locally with WebCrypto, then require the
    * signed bytes to carry the same signature, fee payer, signers and single memo the RPC reported. Removes the need to
    * trust the RPC for anything but availability and execution status (meta.err is not signed). Default false.
@@ -81,6 +90,10 @@ export async function fetchMemo(signature: string, opts: FetchMemoOptions): Prom
     return bad("rpc_url_invalid", "rpcUrl must be an http(s) URL.");
   }
   if (typeof signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(signature)) return bad("signature_invalid", "signature is not a base58 transaction signature.");
+  if (opts.expectOperators !== undefined) {
+    const problem = operatorTermsProblem(opts.expectOperators);
+    if (problem) return bad("signer_mismatch", `The operator address list is not usable: ${problem}.`);
+  }
   const doFetch = opts.fetch ?? globalThis.fetch;
   const commitment = opts.commitment ?? "finalized";
   const got = await getTransaction(doFetch, url, signature, "jsonParsed", commitment, opts.timeoutMs);
@@ -114,12 +127,25 @@ export async function fetchMemo(signature: string, opts: FetchMemoOptions): Prom
     signers = f.signers;
     signatureCheck = local.status;
   }
+  const slot = typeof tx.slot === "number" ? tx.slot : null;
+  if (opts.expectOperators !== undefined) {
+    if (signerModelOf(memo) === "user") return bad("signer_mismatch", "Operator addresses were given, but this memo is a user kind: pass the user's wallet as expectSigner.");
+    if (!paidByOperator(opts.expectOperators, feePayer, slot)) {
+      const t = opts.expectOperators.find((x) => x.address === feePayer);
+      return bad(
+        "signer_mismatch",
+        t
+          ? `The transaction was paid by ${feePayer} in slot ${slot ?? "unknown"}, after that address stopped being the operator (last slot ${t.untilSlot}).`
+          : `The transaction was paid by ${feePayer ?? "unknown"}, not by a published operator address.`,
+      );
+    }
+  }
   if (opts.expectSigner !== undefined) {
     const model = signerModelOf(memo);
     if (model === "operator" && feePayer !== opts.expectSigner) return bad("signer_mismatch", `The transaction was paid by ${feePayer ?? "unknown"}, not the expected operator address.`);
     if (model === "user" && !signers.includes(opts.expectSigner)) return bad("signer_mismatch", "The expected wallet is not among the signers of this transaction.");
   }
-  return { ok: true, memo, feePayer, signers, slot: typeof tx.slot === "number" ? tx.slot : null, signatureCheck };
+  return { ok: true, memo, feePayer, signers, slot, signatureCheck };
 }
 
 type TxRead = { ok: true; tx: any } | { ok: false; fail: FetchMemoResult };
@@ -178,8 +204,8 @@ export type VerifyOnChainInput = (Omit<VerifyInput, "memoText"> & { signature: s
 
 /** Fetch the memo of `signature` from the chain, then run verifyAgainstMemo on it. Any RPC problem is a failure with a reason. */
 export async function verifyAgainstSignature(input: VerifyOnChainInput): Promise<VerifyOnChainResult> {
-  const { signature, rpcUrl, fetch: f, timeoutMs, commitment, expectSigner, verifySignature, ...rest } = input;
-  const got = await fetchMemo(signature, { rpcUrl, fetch: f, timeoutMs, commitment, expectSigner, verifySignature });
+  const { signature, rpcUrl, fetch: f, timeoutMs, commitment, expectSigner, expectOperators, verifySignature, ...rest } = input;
+  const got = await fetchMemo(signature, { rpcUrl, fetch: f, timeoutMs, commitment, expectSigner, expectOperators, verifySignature });
   if (!got.ok) return got;
   const res = await verifyAgainstMemo({ ...(rest as object), memoText: got.memo } as VerifyInput);
   return res.ok ? { ...res, feePayer: got.feePayer, signers: got.signers, slot: got.slot, signature, signatureCheck: got.signatureCheck } : res;

@@ -136,6 +136,24 @@ describe("chartrunner-verify CLI", async () => {
       expect(r.stderr, bad).toMatch(/--signer must be a base58 Solana address/);
     }
   });
+  it("after a key rotation: several --signer, retired ones as <addr>@<last slot>; a malformed or inconsistent list is a usage error (2)", () => {
+    const OTHER = "Stake11111111111111111111111111111111111111";
+    for (const [args, msg] of [
+      [[`${ADDR}@`], /--signer must be a base58/],
+      [[`${ADDR}@-5`], /--signer must be a base58/],
+      [[`${ADDR}@12x`], /--signer must be a base58/],
+      [[ADDR, OTHER], /more than one operator address has no last slot/],
+      [[`${ADDR}@100`, `${ADDR}`], /listed twice/],
+    ] as const) {
+      const r = run("--rows", good, "--sig", "5".repeat(88), "--rpc", "http://127.0.0.1:1", ...args.flatMap((a) => ["--signer", a]));
+      expect(r.status, args.join(" ")).toBe(2);
+      expect(r.stderr, args.join(" ")).toMatch(msg);
+    }
+    // A valid rotation list gets past usage checks and fails only on the (unreachable) RPC.
+    const ok = run("--rows", good, "--sig", "5".repeat(88), "--rpc", "http://127.0.0.1:1", "--signer", `${OTHER}@100`, "--signer", ADDR);
+    expect(ok.status).toBe(2);
+    expect(ok.stdout + ok.stderr).toMatch(/rpc_unreachable|reach the RPC/);
+  });
 });
 
 describe("chartrunner-verify CLI: RPC URL from the environment", () => {

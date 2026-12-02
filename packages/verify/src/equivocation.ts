@@ -1,6 +1,7 @@
 import { ID_RE, isOperatorKind, type OperatorKind } from "./kinds.ts";
 import { parseMemo } from "./merkle.ts";
 import { fetchMemo } from "./rpc.ts";
+import { operatorTermsProblem, type OperatorTerm } from "./operators.ts";
 
 // Equivocation check (SPEC.md section 2.5). The first finalized operator memo for a (kind, id) is the anchor. If the
 // operator ever wrote a second, different memo for the same (kind, id), that is equivocation and must be visible.
@@ -43,8 +44,13 @@ export type EquivocationResult =
 export interface EquivocationOptions {
   /** Solana JSON-RPC endpoint. Required; there is no default. */
   rpcUrl: string;
-  /** The published operator address for this cluster. */
-  operator: string;
+  /** The published operator address for this cluster (one address, no rotation). Use `operators` after a rotation. */
+  operator?: string;
+  /**
+   * Every published operator address of this cluster with its last slot (SPEC 2.6). Each address's history is scanned,
+   * and a memo it paid for after its last slot is not an operator anchor. Takes precedence over `operator`.
+   */
+  operators?: readonly OperatorTerm[];
   kind: OperatorKind;
   id: string;
   /**
@@ -72,7 +78,10 @@ const fail = (reason: EquivocationFailure, message: string): EquivocationResult 
 export async function checkEquivocation(opts: EquivocationOptions): Promise<EquivocationResult> {
   if (!isOperatorKind(opts.kind)) return fail("input_invalid", "The equivocation rule applies to operator kinds only.");
   if (typeof opts.id !== "string" || !ID_RE.test(opts.id)) return fail("input_invalid", "id does not match the id grammar.");
-  if (typeof opts.operator !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(opts.operator)) return fail("input_invalid", "operator is not a base58 address.");
+  const terms: readonly OperatorTerm[] | null = opts.operators ?? (typeof opts.operator === "string" ? [{ address: opts.operator }] : null);
+  if (!terms) return fail("input_invalid", "operator is not a base58 address.");
+  const problem = operatorTermsProblem(terms);
+  if (problem) return fail("input_invalid", problem === "an operator address is not a base58 address" && !opts.operators ? "operator is not a base58 address." : `operators: ${problem}.`);
   let url: URL;
   try {
     url = new URL(opts.rpcUrl);
@@ -85,54 +94,63 @@ export async function checkEquivocation(opts: EquivocationOptions): Promise<Equi
   const doFetch = opts.fetch ?? globalThis.fetch;
   const needle = `chartrunner:v1:${opts.kind}:${opts.id}:`;
 
-  // 1. Page through the operator's finalized history, newest first, until it ends. Only an EMPTY page ends it: a node
-  //    may return fewer than `limit` entries mid-history, so a short page is not the end.
+  // 1. Page through each operator address's finalized history, newest first, until it ends. Only an EMPTY page ends
+  //    it: a node may return fewer than `limit` entries mid-history, so a short page is not the end. maxSignatures
+  //    bounds the total over all addresses.
   const candidates: SignatureInfo[] = [];
+  const candidateSigs = new Set<string>();
   let scanned = 0;
-  let before: string | undefined;
-  const seen = new Set<string>();
-  for (;;) {
-    const page = await rpc<SignatureInfo[]>(doFetch, url, opts.timeoutMs, "getSignaturesForAddress", [opts.operator, { limit: pageSize, commitment: "finalized", ...(before ? { before } : {}) }]);
-    if (!page.ok) return page.fail;
-    if (!Array.isArray(page.result) || page.result.some((s) => !s || typeof s.signature !== "string")) return fail("rpc_error", "RPC returned an unreadable signature list.");
-    if (page.result.length === 0) break; // end of history
-    // A cursor that does not move (the page's last signature was already seen) would loop forever or hide history.
-    const last = page.result[page.result.length - 1]!.signature;
-    if (seen.has(last)) return fail("scan_incomplete", `The RPC returned the same page of the operator's history twice (cursor ${last}); the scan cannot finish, so uniqueness was not checked.`);
-    for (const s of page.result) seen.add(s.signature);
-    scanned += page.result.length;
-    for (const s of page.result) {
-      if (s.err !== null && s.err !== undefined) continue; // failed transactions anchor nothing
-      // `memo: null` means the transaction has no memo; a string is the memo the RPC reports. Anything else (the field
-      // missing, or not a string) means the RPC did not say. Re-reading every such transaction would turn the scan into
-      // up to maxSignatures getTransaction calls (anyone can pad the operator's history), so the scan stops instead.
-      if (s.memo === null) continue;
-      if (typeof s.memo !== "string") {
+  for (const term of terms) {
+    let before: string | undefined;
+    const seen = new Set<string>();
+    for (;;) {
+      const page = await rpc<SignatureInfo[]>(doFetch, url, opts.timeoutMs, "getSignaturesForAddress", [term.address, { limit: pageSize, commitment: "finalized", ...(before ? { before } : {}) }]);
+      if (!page.ok) return page.fail;
+      if (!Array.isArray(page.result) || page.result.some((s) => !s || typeof s.signature !== "string")) return fail("rpc_error", "RPC returned an unreadable signature list.");
+      if (page.result.length === 0) break; // end of history
+      // A cursor that does not move (the page's last signature was already seen) would loop forever or hide history.
+      const last = page.result[page.result.length - 1]!.signature;
+      if (seen.has(last)) return fail("scan_incomplete", `The RPC returned the same page of the operator's history twice (cursor ${last}); the scan cannot finish, so uniqueness was not checked.`);
+      for (const s of page.result) seen.add(s.signature);
+      scanned += page.result.length;
+      for (const s of page.result) {
+        if (s.err !== null && s.err !== undefined) continue; // failed transactions anchor nothing
+        // `memo: null` means the transaction has no memo; a string is the memo the RPC reports. Anything else (the field
+        // missing, or not a string) means the RPC did not say. Re-reading every such transaction would turn the scan into
+        // up to maxSignatures getTransaction calls (anyone can pad the operator's history), so the scan stops instead.
+        if (s.memo === null) continue;
+        if (typeof s.memo !== "string") {
+          return fail(
+            "scan_incomplete",
+            `The RPC did not report the memo of ${s.signature} in the operator's signature history, so the scan cannot tell which transactions to read and uniqueness was not checked. Use an RPC that returns the memo field of getSignaturesForAddress.`,
+          );
+        }
+        if (!s.memo.includes(needle)) continue;
+        // A memo after the address's last slot cannot be an operator anchor (SPEC 2.6). The slot here is the RPC's word
+        // and only saves a read; step 2 checks the slot it reads itself.
+        if (term.untilSlot !== undefined && typeof s.slot === "number" && s.slot > term.untilSlot) continue;
+        if (candidateSigs.has(s.signature)) continue;
+        candidateSigs.add(s.signature);
+        candidates.push(s);
+      }
+      if (scanned >= maxSignatures) {
         return fail(
           "scan_incomplete",
-          `The RPC did not report the memo of ${s.signature} in the operator's signature history, so the scan cannot tell which transactions to read and uniqueness was not checked. Use an RPC that returns the memo field of getSignaturesForAddress.`,
+          `Read ${scanned} signatures of the operator's history without reaching its start (limit ${maxSignatures}), so uniqueness was not checked. Raise maxSignatures (CLI: --max-signatures).`,
         );
       }
-      if (!s.memo.includes(needle)) continue;
-      candidates.push(s);
+      before = last;
     }
-    if (scanned >= maxSignatures) {
-      return fail(
-        "scan_incomplete",
-        `Read ${scanned} signatures of the operator's history without reaching its start (limit ${maxSignatures}), so uniqueness was not checked. Raise maxSignatures (CLI: --max-signatures).`,
-      );
-    }
-    before = last;
   }
 
   // 2. Re-read each candidate with the strict single-transaction checks.
   const anchors: AnchorSighting[] = [];
   for (const c of candidates) {
-    const got = await fetchMemo(c.signature, { rpcUrl: opts.rpcUrl, fetch: doFetch, timeoutMs: opts.timeoutMs, commitment: "finalized", expectSigner: opts.operator });
+    const got = await fetchMemo(c.signature, { rpcUrl: opts.rpcUrl, fetch: doFetch, timeoutMs: opts.timeoutMs, commitment: "finalized", expectOperators: terms });
     if (!got.ok) {
       if (got.reason === "rpc_unreachable" || got.reason === "rpc_error") return fail(got.reason, got.message);
       if (got.reason === "tx_not_found" || got.reason === "meta_missing") return fail("scan_incomplete", `Could not read transaction ${c.signature}: ${got.message}`);
-      continue; // failed, not a memo transaction, or not paid by the operator: not an operator anchor
+      continue; // failed, not a memo transaction, or not paid by an operator in its term: not an operator anchor
     }
     const m = parseMemo(got.memo);
     if (!m || m.kind !== opts.kind || m.id !== opts.id) continue;

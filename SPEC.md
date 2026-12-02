@@ -149,12 +149,13 @@ is `fetchMemo` / `verifyAgainstSignature` in `packages/verify/src/rpc.ts`.
 6. **Signer, by the kind's signer model.** Anyone can post a memo with any text, so a root match without this check
    proves nothing.
    - Operator kinds, and any text that is not a valid `chartrunner:v1` memo: the fee payer (`accountKeys[0]`) MUST
-     equal the published operator address (2.6). Another account co-signing is not enough.
+     equal a published operator address (2.6), and the transaction's slot MUST lie within that address's term (at
+     most its last slot, if it has one). Another account co-signing is not enough.
    - User kinds: the expected wallet MUST be among the transaction's signers, read from the signer flags of the
      `jsonParsed` account keys. Account keys without signer flags prove only the fee payer.
 
    The reference CLI refuses to run an on-chain check without `--signer`. The library's `expectSigner` option applies
-   exactly this rule; it is optional only so that a caller can compare the returned `feePayer` / `signers` itself. A
+   exactly this rule for one address, and `expectOperators` applies it for the full list of 2.6 with their last slots; it is optional only so that a caller can compare the returned `feePayer` / `signers` itself. A
    caller that does neither has not verified anything.
 7. **Strict parse.** The memo text MUST pass the grammar in 2.1 exactly as stored on chain.
 8. **Then** run the offline checks in section 6 against that memo.
@@ -182,7 +183,8 @@ verified.
 ### 2.5 Equivocation: the first finalized operator memo wins
 
 For an operator kind, the anchor of a (kind, id) on a cluster is the **first finalized** transaction (lowest slot) that
-passes 2.4 rules 3 to 7 with the fee payer equal to the operator address. Any later operator memo for the same (kind, id)
+passes 2.4 rules 3 to 7 with the fee payer equal to an operator address in effect at that slot (2.6). After a key
+rotation the scan covers every listed address, each only up to its last slot. Any later operator memo for the same (kind, id)
 is void, whatever it says.
 
 The operator's writer is idempotent per (kind, id, cluster) and never sends a second anchor on purpose. If one exists
@@ -210,8 +212,8 @@ end of history. A page whose cursor does not advance (its last signature was alr
 Anyone can send transactions to the operator address, so the history can be long; the reference default reads up to
 100000 signatures and the limit is configurable.
 
-The reference helper `checkEquivocation({ rpcUrl, operator, kind, id })` in `packages/verify/src/equivocation.ts`
-pages through the operator address's finalized signature history (`getSignaturesForAddress`), skips failed
+The reference helper `checkEquivocation({ rpcUrl, operators, kind, id })` (or `operator` for a single address) in
+`packages/verify/src/equivocation.ts` pages through each operator address's finalized signature history (`getSignaturesForAddress`), skips failed
 transactions and those whose reported memo does not name the (kind, id), re-reads every remaining candidate with the
 rules in 2.4, and returns `none`, `unique`, `duplicate` or `equivocation` together with every anchor found and the
 winner. A history it could not read completely (outage, pruned transaction, more signatures than its limit, a cursor that
@@ -225,13 +227,22 @@ The rule covers operator kinds. For user kinds it is not defined yet; it will be
 Verification is independent only if the operator address is published somewhere other than the app being checked.
 This section is that place.
 
-| cluster        | operator address                               | in effect from |
-| -------------- | ---------------------------------------------- | -------------- |
-| `mainnet-beta` | `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy` | 2026-10-06     |
-| `devnet`       | none: ChartRunner does not anchor on devnet     |                |
+| cluster        | operator address                               | in effect from | last slot |
+| -------------- | ---------------------------------------------- | -------------- | --------- |
+| `mainnet-beta` | `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy` | 2026-10-06     | none yet: current |
+| `devnet`       | none: ChartRunner does not anchor on devnet     |                |           |
 
-An address listed here is a public key only. Rotating the operator key adds a row with the date it took effect; old
-rows stay, because anchors signed by an earlier key remain valid. The private key is never in this repository.
+An address listed here is a public key only. The private key is never in this repository.
+
+**Key rotation.** Rotating the operator key adds a row for the new address with the date it took effect, and gives the
+old row a **last slot**: the highest slot in which the old address was the operator, at least the slot of its last
+anchor and below the new address's first. Old rows stay, so anchors signed by an earlier key remain valid. A memo the
+old address pays for in a later slot is **not** an operator anchor, whatever it says: a retired key, even a leaked one,
+cannot add or replace results. Only the current row has no last slot, and every listed address appears once.
+
+Verifiers apply this to the slot of the transaction as read under 2.4 (never a slot supplied by the caller) and treat
+an unknown slot as outside every bounded term. Reference: `OperatorTerm`, `parseOperatorTerm`, `paidByOperator` in
+`packages/verify/src/operators.ts`; CLI: one `--signer` per listed address, retired ones as `<address>@<last slot>`.
 
 ## 3. Canonical row serialization
 
@@ -570,6 +581,7 @@ It does not prove:
 | 2026-10-13 | `dailyrun` and `dailyrace` added: operator kinds, id the UTC date, count the number of leaves, leaves 7.3 and 7.4. Vectors appended (`dailyRun`, `dailyRace`, two valid and three invalid memos). No existing vector, hash or kind changed |
 | 2026-11-03 | `battle` added: operator kind, id the 4-hour UTC window `YYYY-MM-DDTHH` (`HH` in `00 04 08 12 16 20`, a real date), count the number of leaves, at most 10000, leaf 7.5 (the former 7.5 is now 7.6). Vectors appended (`battle`, three valid and eleven invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes |
 | 2026-11-03 | the fills hash `fh` of cup and battle standings written down (7.2.1): SHA-256 of the canonical fill list in submission order plus the final sweep's liquidations. A clarification of what the app has computed since the first cup anchor; no existing anchor, leaf, schema or vector changed. Vectors appended (`fillsHash`: empty list, three fills, negative zero) |
+| 2026-12-02 | operator key rotation made safe (2.6): each retired operator address gets a last slot, and a memo it pays for after that slot is not an operator anchor; 2.4 rule 6 and the 2.5 scan apply it. No hash, memo, leaf, kind or vector changed; anchors so far all lie within the current operator's term |
 
 ## 10. Legacy: the `cr1:` memo format
 
@@ -617,4 +629,5 @@ memo is never a `chartrunner:v1` anchor: `parseMemo` rejects it, and `verifyAgai
 | command-line verifier and exit codes | `cli.ts` |
 | kinds registry, signer models, id grammar, per-kind memo rules (battle window) | `kinds.ts` |
 | equivocation scan (2.5) | `equivocation.ts` |
+| operator addresses and their terms (2.6) | `operators.ts` |
 | legacy `cr1:` parser (section 10) | `legacy.ts` |
