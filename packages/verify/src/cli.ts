@@ -7,6 +7,7 @@ import { verifyAgainstMemo, type VerifyResult } from "./verify.ts";
 import type { ProofStep } from "./merkle.ts";
 import { ANCHOR_KINDS, isKind, isOperatorKind, type AnchorKind } from "./kinds.ts";
 import { base58Decode } from "./sigcheck.ts";
+import { operatorTermsProblem, parseOperatorTerm, type OperatorTerm } from "./operators.ts";
 
 // chartrunner-verify: exit 0 verified, 1 the data does not match the anchor, 2 usage or environment error, or a check
 // that was not performed (bad input, RPC outage, no Ed25519 for --verify-signature, ...).
@@ -31,7 +32,10 @@ export const USAGE = `chartrunner-verify: check a ChartRunner result against its
   --memo <text>     the memo text as shown on a Solana explorer (offline)
   --signer <addr>   required with --sig (anyone can post a memo): the published operator address
                     (fee payer) for operator kinds, or the wallet that must have signed for user kinds;
-                    must be a base58 32-byte address (a typo is a usage error, exit 2, not a mismatch)
+                    must be a base58 32-byte address (a typo is a usage error, exit 2, not a mismatch).
+                    After an operator key rotation (SPEC 2.6), give every published operator address, one
+                    --signer each, retired ones as <addr>@<last slot>: an anchor counts only if its fee payer
+                    was the operator in that transaction's slot
   --kind / --id     also require the memo to be for this kind / id
   --verify-signature   with --sig: also fetch the wire transaction and verify its Ed25519 signatures locally
                        (then memo, fee payer and signers come from the signed bytes, not the RPC's word). In a
@@ -80,6 +84,8 @@ interface Args {
   rpc?: string;
   memo?: string;
   signer?: string;
+  /** Every --signer given, in order (repeatable for operator kinds after a key rotation). */
+  signers: string[];
   kind?: string;
   id?: string;
   json: boolean;
@@ -90,7 +96,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args | string {
-  const out: Args = { json: false, help: false, verifySignature: false, checkEquivocation: false };
+  const out: Args = { json: false, help: false, verifySignature: false, checkEquivocation: false, signers: [] };
   const valued = new Set(["rows", "proof", "sig", "rpc", "memo", "signer", "kind", "id", "max-signatures"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
@@ -101,7 +107,11 @@ function parseArgs(argv: string[]): Args | string {
     else if (a.startsWith("--") && valued.has(a.slice(2))) {
       const v = argv[++i];
       if (v === undefined) return `${a} needs a value`;
-      (out as unknown as Record<string, unknown>)[a.slice(2)] = v;
+      if (a === "--signer") {
+        out.signers.push(v);
+        out.signer ??= v;
+      }
+      else (out as unknown as Record<string, unknown>)[a.slice(2)] = v;
     } else return `unknown argument: ${a}`;
   }
   return out;
@@ -170,9 +180,21 @@ export async function main(
     io.err("error: --sig needs --signer <operator address>. Anyone can post a memo for any id, so a root match alone does not show ChartRunner anchored it.");
     return 2;
   }
-  if (args.signer !== undefined && !isAddress(args.signer)) {
-    io.err("error: --signer must be a base58 Solana address (32 bytes). Check it for a typo: this is a usage error, not a mismatch.");
+  // One plain --signer: the address that must have signed (operator fee payer, or the user's wallet). After an operator
+  // key rotation (SPEC 2.6): several --signer values, each ADDRESS or ADDRESS@LASTSLOT, as published in SPEC 2.6.
+  const terms = args.signers.map(parseOperatorTerm);
+  if (terms.some((t) => t === null || !isAddress(t.address))) {
+    io.err("error: --signer must be a base58 Solana address (32 bytes), optionally followed by @<last slot> for a retired operator address. Check it for a typo: this is a usage error, not a mismatch.");
     return 2;
+  }
+  const rotation = args.signers.length > 1 || terms.some((t) => t!.untilSlot !== undefined);
+  const operatorTerms = terms as OperatorTerm[];
+  if (rotation) {
+    const problem = operatorTermsProblem(operatorTerms);
+    if (problem) {
+      io.err(`error: --signer list: ${problem}`);
+      return 2;
+    }
   }
   const rawMax = args["max-signatures"];
   // Plain decimal only: Number() would also accept "1e3", "0x10", " 10" or "10.0".
@@ -205,7 +227,7 @@ export async function main(
   let memoText = args.memo; // exact text: no trimming, same strictness as parseMemoStrict
   let chain: Chain | undefined;
   if (args.sig !== undefined) {
-    const got = await fetchMemo(args.sig, { rpcUrl: args.rpc!, expectSigner: args.signer, verifySignature: args.verifySignature });
+    const got = await fetchMemo(args.sig, { rpcUrl: args.rpc!, ...(rotation ? { expectOperators: operatorTerms } : { expectSigner: operatorTerms[0]?.address }), verifySignature: args.verifySignature });
     if (!got.ok) return report(io, args.json, { ok: false, reason: got.reason, message: got.message }, undefined);
     if (args.verifySignature && got.signatureCheck !== "verified") {
       // Requested but not performed (no WebCrypto Ed25519 here): never report that as verified.
@@ -227,7 +249,7 @@ export async function main(
   // SPEC 2.5: the first finalized operator memo for this kind/id wins. Is the checked one it?
   const kind = result.memo.kind;
   if (!isOperatorKind(kind)) return report(io, args.json, { ok: false, reason: "input_invalid", message: "--check-equivocation applies to operator kinds only." }, chain);
-  const eq = await checkEquivocation({ rpcUrl: args.rpc!, operator: args.signer!, kind, id: result.memo.id, maxSignatures });
+  const eq = await checkEquivocation({ rpcUrl: args.rpc!, operators: rotation ? operatorTerms : [{ address: operatorTerms[0]!.address }], kind, id: result.memo.id, maxSignatures });
   chain.equivocation = eq;
   if (!eq.ok) {
     return report(io, args.json, { ok: false, reason: "equivocation_unchecked", message: `The root matches, but uniqueness was NOT checked (${eq.reason}): ${eq.message}` }, chain);

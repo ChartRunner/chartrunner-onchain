@@ -6,3 +6,4 @@ export * from "./rpc.ts";
 export * from "./equivocation.ts";
 export * from "./legacy.ts";
 export * from "./sigcheck.ts";
+export * from "./operators.ts";

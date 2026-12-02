@@ -158,7 +158,10 @@ chartrunner-verify --proof proof.json  --memo "<memo text>"      # one entry + p
 transaction was paid by the operator address ChartRunner publishes. Add `--kind`/`--id` to pin the memo
 to a snapshot and `--json` for machine output. `--verify-signature` checks the transaction's signatures locally (above).
 `--signer` must be a base58 address of 32 bytes; anything else is a usage error (exit `2`), so a typo is never reported
-as a mismatch. In a runtime without WebCrypto Ed25519, `--verify-signature` exits `2` with `signature_unverified`
+as a mismatch. After an operator key rotation (SPEC.md 2.6), pass every published operator address, one `--signer`
+each, retired ones as `<address>@<last slot>`: an anchor counts only if its fee payer was the operator in that
+transaction's slot, so a retired key cannot anchor anything new. In code: `expectOperators` (`fetchMemo`,
+`verifyAgainstSignature`) and `operators` (`checkEquivocation`). In a runtime without WebCrypto Ed25519, `--verify-signature` exits `2` with `signature_unverified`
 (the check was requested but not performed), never `0`. Instead of `--rpc` you can set `CHARTRUNNER_RPC_URL`, which
 keeps a URL with an API key out of your shell history; `--rpc` overrides it, and offline (`--memo`) runs ignore it.
 `--check-equivocation` scans the operator's finalized history for other anchors of the same kind/id (SPEC 2.5) and
