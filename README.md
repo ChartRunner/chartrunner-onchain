@@ -39,7 +39,8 @@ What is live on mainnet today:
   (the Daily Run and Daily Race boards have their own kinds, `dailyrun` and `dailyrace`, specified in
   [SPEC.md sections 7.3 and 7.4](SPEC.md#73-daily-run-leaf-dailyrun); the first `dailyrace` anchor is
   2026-10-14; a board day with no finished entries is not anchored), signed by the published operator
-  address `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy` ([SPEC.md section 2.6](SPEC.md#26-operator-addresses)).
+  address ([SPEC.md section 2.6](SPEC.md#26-operator-addresses)): `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy`
+  until 2026-12-02 (last slot 476515136), `HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL` since.
   As of 2026-10-15, 35 anchors (27 cups, 6 free-play boards, 1 daily board, 1 Daily Race board) had been posted
   since 2026-10-06. That is a snapshot, not a guarantee; the count keeps growing. The current list is at
   <https://app.chartrunner.xyz/api/anchors?limit=100>.
@@ -57,8 +58,12 @@ CUP=3277e988-3f27-4de1-9954-4f5681c34fbd   # "Pitch Demo Cup"
 curl -s "https://app.chartrunner.xyz/api/cups/$CUP/results" > results.json
 SIG=$(curl -s "https://app.chartrunner.xyz/api/anchors?kind=cup&id=$CUP" | jq -r '.anchors[0].signature')
 node packages/verify/dist/cli.js --rows results.json --sig "$SIG" --rpc https://api.mainnet-beta.solana.com \
-  --signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy --kind cup --id "$CUP" --verify-signature --check-equivocation
+  --signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy@476515136 --signer HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL \
+  --kind cup --id "$CUP" --verify-signature --check-equivocation
 ```
+
+The two `--signer` values are the operator addresses of SPEC 2.6: the retired one with its last slot, and the current
+one. An anchor counts only if its fee payer was the operator in that transaction's slot.
 
 Example output, as of 2026-10-12 (exit code `0`). The root and slot are fixed by that cup's anchor, but the number of
 signatures scanned grows as the operator address writes more transactions, so yours will be higher:
@@ -173,7 +178,8 @@ existed by that slot. It does not prove:
 
 - This repository holds no keys and needs none. It only reads public data. The operator's public addresses are listed
   in [SPEC.md section 2.6](SPEC.md#26-operator-addresses). The mainnet operator is
-  `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy`.
+  `HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL` since 2026-12-02; the former one,
+  `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy`, counts only up to slot 476515136.
 - The operator key that signs anchors is never in this repository, in its CI, or in the published package. The
   verifier only compares the fee payer of a transaction with an address you supply.
 - The library has no default RPC endpoint and embeds no API keys. You pick the endpoint, so you decide whom to trust for
