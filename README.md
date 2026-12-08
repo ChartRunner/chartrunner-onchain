@@ -31,7 +31,7 @@ they are plain SPL Memo transactions.
 ## For the Colosseum jury
 
 ChartRunner is a game-first trading terminal on Solana: a runner game on live candles, multiplayer rooms, timed paper-trading
-Trading Cups, and non-custodial Jupiter spot swaps. The app itself (<https://app.chartrunner.xyz>) is closed source. This
+Trading Cups, and self-custodial real trading: Phoenix perps and Jupiter spot swaps, signed by the trader's own wallet. The app itself (<https://app.chartrunner.xyz>) is closed source. This
 repository is the part that is open on purpose: the format of the results ChartRunner writes to Solana mainnet, and the code
 anyone can use to check them without trusting us.
 
@@ -43,12 +43,12 @@ What is live on mainnet today:
   2026-10-14; a board day with no finished entries is not anchored), signed by the published operator
   address ([SPEC.md section 2.6](SPEC.md#26-operator-addresses)): `68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy`
   until 2026-12-02 (last slot 476515136), `HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL` since.
-  As of 2026-10-15, 35 anchors (27 cups, 6 free-play boards, 1 daily board, 1 Daily Race board) had been posted
-  since 2026-10-06. That is a snapshot, not a guarantee; the count keeps growing. The current list is at
+  As of 2026-12-08, 63 anchors (38 cups, 12 free-play boards, 1 daily board, 7 Daily Run boards, 5 Daily Race
+  boards) had been posted since 2026-10-06. That is a snapshot, not a guarantee; the count keeps growing. The current list is at
   <https://app.chartrunner.xyz/api/anchors?limit=100>.
 - Battles have their own kind, `battle` (id the 4-hour UTC window `YYYY-MM-DDTHH`, one leaf per final standing of every
-  battle frozen in it), specified in [SPEC.md section 7.5](SPEC.md#75-battle-leaf-battle). Its first anchor follows the
-  app release that writes it.
+  battle frozen in it), specified in [SPEC.md section 7.5](SPEC.md#75-battle-leaf-battle). As of 2026-12-08 no
+  `battle` anchor has been posted yet.
 - The app's `/verify` page runs the library in this repository in the browser.
 
 Real trades are a separate kind of evidence and live in their own folder,
