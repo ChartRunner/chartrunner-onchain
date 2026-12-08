@@ -22,6 +22,8 @@ This repository contains:
 - [`test-vectors/v1.json`](test-vectors/v1.json): golden vectors (rows, leaves, roots, proofs, memos) that pin the
   format byte for byte.
 - [`examples/`](examples): an offline verification you can run now, and a template for checking a devnet transaction.
+- [`trading-proofs/`](trading-proofs): a separate list of real mainnet trades through ChartRunner (Jupiter spot swaps,
+  Phoenix perps) with explorer links. Not anchors, not part of the format, not checked by the verifier.
 
 Not in this repository: the archived v1 Anchor programs (devnet only, unaudited). Anchors do not use a custom program;
 they are plain SPL Memo transactions.
@@ -48,6 +50,11 @@ What is live on mainnet today:
   battle frozen in it), specified in [SPEC.md section 7.5](SPEC.md#75-battle-leaf-battle). Its first anchor follows the
   app release that writes it.
 - The app's `/verify` page runs the library in this repository in the browser.
+
+Real trades are a separate kind of evidence and live in their own folder,
+[`trading-proofs/`](trading-proofs/README.md): Jupiter spot swaps (Phantom, Solflare) and Phoenix perps (Backpack,
+Phantom, Solflare) on mainnet, each with its explorer link. The anchors above do not prove anything about those trades,
+and those trades are not anchors.
 
 Check a real cup yourself in about a minute (Node 24, pnpm 11, any mainnet RPC):
 
