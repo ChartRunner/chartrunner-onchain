@@ -519,10 +519,10 @@ violation); a verifier rebuilding a root needs no such check, because any other 
 ### 7.6 Cup registration leaf (`cupreg`)
 
 ```json
-{"bal":"10000.000000","copy":false,"dur":900,"entry":"open","fin":null,"geo":"","id":"<cup id>","k":"cupreg","lev":20,"max":8,"mk":"BTCUSDT","mode":"paper","ph":null,"pk":"none","stage":"single","start":1798000000000,"terms":null,"v":1}
+{"bal":"10000.000000","bdg":false,"copy":false,"dur":900,"entry":"open","fin":null,"geo":"","id":"<cup id>","k":"cupreg","lev":20,"max":8,"mk":"BTCUSDT","mode":"paper","ph":null,"pk":"none","qual":null,"stage":"single","start":1798000000000,"terms":null,"v":1}
 ```
 
-The keys above are in canonical order (section 3); a registration leaf has exactly these eighteen keys. The anchor has
+The keys above are in canonical order (section 3); a registration leaf has exactly these twenty keys. The anchor has
 this one leaf, so its root is the leaf hash and its count is `1`.
 
 | key     | value |
@@ -541,6 +541,8 @@ this one leaf, so its root is the leaf hash and its count is `1`.
 | `fin`   | places in the final for a qualifier (integer), else `null` |
 | `mode`  | `"paper"` (simulated trades) or `"real"` |
 | `copy`  | whether copy trading inside the cup is allowed (boolean) |
+| `bdg`   | whether the winner gets a badge in the app (boolean) |
+| `qual`  | the cup id of the qualifier a final's players came from, for `"final"`; else `null` |
 | `terms` | hex SHA-256 of the UTF-8 text of the cup's terms, or `null` when it has none |
 | `geo`   | the countries this cup refuses on top of the platform's own list: ISO 3166-1 alpha-2 codes, sorted, each once, joined by `,`; `""` for none |
 | `pk`    | the declared prize: `"none"`, `"host"` (the host's own text) or `"sponsor"` |
@@ -559,6 +561,9 @@ than that too. A verifier that cannot read the block time MUST report the timing
 is reported by the RPC node and is not signed; it is an estimate of the cluster's clock that can be off by some
 seconds. Reference: `cupRegTimingProblem`.
 
+**Left out.** The leaf does not carry the cup's name, whether it is listed publicly, whether guests may join, who hosts
+it, or which players of the qualifier go to a final (its `cupfield` shows them). ChartRunner registers public cups only.
+
 The declared prize is a declaration by the host or the sponsor. Its hash proves what was declared, not that anybody
 holds or paid it.
 
@@ -568,8 +573,12 @@ holds or paid it.
 {"h":"<hex>","id":"<cup id>","k":"cupfield","u":"<hex>","v":1}
 ```
 
-One leaf per player who held a place in the cup when it started, written after the start, when no place can be taken any
-more. Exactly these five keys: `v` is `1`, `k` the kind, `id` the cup id, `u` and `h` the pseudonyms of 7.2.
+One leaf per player who held a place in the cup when it started, written once no place can be taken any more. Exactly these five keys: `v` is `1`, `k` the kind, `id` the cup id, `u` and `h` the pseudonyms of 7.2.
+
+**Timing.** A field counts only if it was written while the cup ran: the transaction's block time (unix seconds, times
+1000) MUST be at or after the cup's start and less than its end, both from the results document. A field written later
+could have been built to fit the results. A verifier that cannot read the block time, or does not know the start and
+the end, MUST report the timing as not checked, never as passed. Reference: `cupFieldTimingProblem`.
 
 Every player of the field has a standing in the frozen results, disqualified ones included. The one exception is an
 account that was deleted, or combined with another one, while the cup ran: its field leaf then has no matching
@@ -598,6 +607,8 @@ It proves:
 It does not prove:
 
 - **That a prize exists.** A `cupreg` anchor commits to the declared prize (7.6), not to money held or paid.
+- **That a cup ran under its registered rules.** The root of a `cupreg` anchor says nothing about the results. Compare
+  its leaf with the rules in the results document yourself.
 - **Fair play or fair fills.** The anchor proves the published standings were not changed after anchoring. It does not
   prove the game server's rules, prices, fills or scoring were correct beyond what the server checked before it
   anchored. A self-consistent but wrong snapshot anchors and verifies like a correct one.
@@ -654,7 +665,7 @@ It does not prove:
 | 2026-11-03 | the fills hash `fh` of cup and battle standings written down (7.2.1): SHA-256 of the canonical fill list in submission order plus the final sweep's liquidations. A clarification of what the app has computed since the first cup anchor; no existing anchor, leaf, schema or vector changed. Vectors appended (`fillsHash`: empty list, three fills, negative zero) |
 | 2026-12-02 | operator key rotation made safe (2.6): each retired operator address gets a last slot, and a memo it pays for after that slot is not an operator anchor; 2.4 rule 6 and the 2.5 scan apply it. No hash, memo, leaf, kind or vector changed; anchors so far all lie within the current operator's term |
 | 2026-12-02 | mainnet operator rotated (2.6): `68tW…mVhy` retired with last slot 476515136 (its last anchor is in slot 473562668), `HXsZ…2FdL` current. Verify with `--signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy@476515136 --signer HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL`. No anchor, hash or vector changed |
-| 2026-12-22 | `cupreg` and `cupfield` added: operator kinds, id the cup id, leaves 7.6 (one leaf, count 1) and 7.7 (the former 7.6 is now 7.8). Vectors appended (`cupReg`, `cupRegTiming`, `cupField`, two valid and three invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes. No anchor of either kind has been posted yet |
+| 2026-12-22 | `cupreg` and `cupfield` added: operator kinds, id the cup id, leaves 7.6 (one leaf, count 1) and 7.7 (the former 7.6 is now 7.8). Vectors appended (`cupReg`, `cupRegTiming`, `cupField`, `cupFieldTiming`, two valid and three invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes. No anchor of either kind has been posted yet |
 
 ## 10. Legacy: the `cr1:` memo format
 

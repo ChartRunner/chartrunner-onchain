@@ -1,11 +1,11 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
-import { cupLeavesFromStandings } from "./leaves.ts";
+import { cupFieldLeavesFromStandings, cupFieldTimingProblem, cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
+import { cupLeavesFromStandings, type CupStandingInput } from "./leaves.ts";
 import { anchorStanding, checkEquivocation, DEFAULT_MAX_SIGNATURES, type AnchorStanding, type EquivocationResult } from "./equivocation.ts";
 import { fetchMemo, type SignatureCheck } from "./rpc.ts";
 import { verifyAgainstMemo, type VerifyResult } from "./verify.ts";
-import type { LeafEntry, ProofStep } from "./merkle.ts";
+import { parseMemo, type LeafEntry, type ProofStep } from "./merkle.ts";
 import { ANCHOR_KINDS, isKind, isOperatorKind, type AnchorKind } from "./kinds.ts";
 import { base58Decode } from "./sigcheck.ts";
 import { operatorTermsProblem, parseOperatorTerm, type OperatorTerm } from "./operators.ts";
@@ -50,6 +50,10 @@ export const USAGE = `chartrunner-verify: check a ChartRunner result against its
   A cup registration (kind cupreg, SPEC 7.6) counts only when it was written before the start it names. With --sig this
   is checked against the transaction's block time: too late fails (exit 1), no block time is an error (exit 2).
   With --memo it cannot be checked, and a warning says so.
+  --started-at <ms> with a cup registration: the cup's actual start in epoch milliseconds (startsAt in its results), for
+                       a cup whose host started it earlier than planned. Without it a warning says it was not compared
+  A cup field (kind cupfield, SPEC 7.7) can be checked with the cup's results document: it is rebuilt from the
+  standings, and must have been written between the cup's start and end (too early or late fails, exit 1).
 
   --max-signatures <n> with --check-equivocation: how many operator signatures to read at most, a plain decimal
                        integer >= 1 (default ${DEFAULT_MAX_SIGNATURES})
@@ -79,6 +83,7 @@ const MISMATCH = new Set([
   "tx_mismatch",
   "leaf_schema",
   "registration_late",
+  "field_late",
 ]);
 
 /** Exit code for a result: 0 verified, 1 the data does not match the anchor, 2 anything that prevented a verdict. */
@@ -100,11 +105,12 @@ interface Args {
   verifySignature: boolean;
   checkEquivocation: boolean;
   "max-signatures"?: string;
+  "started-at"?: string;
 }
 
 function parseArgs(argv: string[]): Args | string {
   const out: Args = { json: false, help: false, verifySignature: false, checkEquivocation: false, signers: [] };
-  const valued = new Set(["rows", "proof", "sig", "rpc", "memo", "signer", "kind", "id", "max-signatures"]);
+  const valued = new Set(["rows", "proof", "sig", "rpc", "memo", "signer", "kind", "id", "max-signatures", "started-at"]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "-h" || a === "--help") out.help = true;
@@ -128,14 +134,25 @@ function readJson(file: string): unknown {
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
-type Loaded = { rows: Record<string, string | number | boolean | null>[] } | { leaf: string; proof: ProofStep[] };
+type Loaded = { rows: Record<string, string | number | boolean | null>[]; cup?: CupDocument } | { leaf: string; proof: ProofStep[] };
+
+/** A cup's results document: its standings give the `cup` leaves, and the `cupfield` leaves too. */
+interface CupDocument {
+  cupId: string;
+  standings: CupStandingInput[];
+  startsAt: unknown;
+  endsAt: unknown;
+}
 
 async function loadRows(file: string): Promise<Loaded> {
   const data = readJson(file) as any;
   if (Array.isArray(data)) return { rows: data };
   if (data && Array.isArray(data.rows)) return { rows: data.rows };
   const standings = data?.results?.standings ?? data?.standings;
-  if (data && typeof data.cupId === "string" && Array.isArray(standings)) return { rows: await cupLeavesFromStandings(data.cupId, standings) };
+  if (data && typeof data.cupId === "string" && Array.isArray(standings)) {
+    const times = data.results?.cup ?? data.cup;
+    return { rows: await cupLeavesFromStandings(data.cupId, standings), cup: { cupId: data.cupId, standings, startsAt: times?.startsAt, endsAt: times?.endsAt } };
+  }
   throw new Error("rows file must be an array of rows, {rows:[...]}, or a cup results document");
 }
 
@@ -218,6 +235,10 @@ export async function main(
     io.err("error: --verify-signature and --check-equivocation read the chain: they need --sig, --rpc and --signer");
     return 2;
   }
+  if (args["started-at"] !== undefined && !/^[1-9][0-9]{12}$/.test(args["started-at"])) {
+    io.err("error: --started-at must be the start in epoch milliseconds (13 digits)");
+    return 2;
+  }
   if (args.kind !== undefined && !isKind(args.kind)) {
     io.err(`error: --kind must be one of ${ANCHOR_KINDS.join(", ")}`);
     return 2;
@@ -251,12 +272,29 @@ export async function main(
     chain = { feePayer: got.feePayer, slot: got.slot, signatureCheck: got.signatureCheck, warnings: [] };
   }
 
+  // A results document fits two kinds: `cup` (loaded that way) and `cupfield`. It holds no registration.
+  const memoKind = parseMemo(memoText!)?.kind;
+  if ("rows" in loaded && loaded.cup && memoKind === "cupfield") loaded.rows = await cupFieldLeavesFromStandings(loaded.cup.cupId, loaded.cup.standings);
+  if ("rows" in loaded && loaded.cup && memoKind === "cupreg") {
+    io.err("error: this memo is a cup registration. A results document does not contain it: give the registration entry with --rows or --proof.");
+    return 2;
+  }
+
   const expect = { ...(args.kind ? { kind: args.kind as AnchorKind } : {}), ...(args.id ? { id: args.id } : {}) };
   const result = await verifyAgainstMemo({ ...loaded, memoText: memoText!, expect } as Parameters<typeof verifyAgainstMemo>[0]);
   if (result.ok && result.memo.kind === "cupreg") {
-    const bad = registrationProblem(loaded, result.memo.id, chain ? { blockTime } : null);
+    const startedAt = args["started-at"] === undefined ? undefined : Number(args["started-at"]);
+    const bad = registrationProblem(loaded, result.memo.id, chain ? { blockTime, startedAt } : null);
     if (bad) return report(io, args.json, bad, chain);
     if (!chain) io.err("WARNING   registration time NOT checked: it needs --sig (the memo text carries no time)");
+    else if (startedAt === undefined) chain.warnings.push("compared with the planned start only. If the host started the cup earlier, add --started-at (startsAt in the cup's results)");
+  }
+  if (result.ok && result.memo.kind === "cupfield") {
+    const cup = "rows" in loaded ? loaded.cup : undefined;
+    const known = typeof cup?.startsAt === "number" && typeof cup.endsAt === "number";
+    const late = chain && known ? cupFieldTimingProblem(blockTime, cup.startsAt as number, cup.endsAt as number) : null;
+    if (late) return report(io, args.json, { ok: false, reason: blockTime === null ? "field_time_unknown" : "field_late", message: `The root matches, but the field does not count: ${late}` }, chain);
+    if (!chain || !known) io.err("WARNING   field time NOT checked: it needs --sig and the cup's results document (its start and end)");
   }
   if (!result.ok || !args.checkEquivocation || !chain) return report(io, args.json, result, chain);
 
@@ -291,11 +329,11 @@ export async function main(
 }
 
 /** SPEC 7.6 beyond the root: the leaf's schema, and (with a chain read) that it was written before the start it names. */
-function registrationProblem(loaded: Loaded, id: string, read: { blockTime: number | null } | null): { ok: false; reason: string; message: string } | null {
+function registrationProblem(loaded: Loaded, id: string, read: { blockTime: number | null; startedAt: number | undefined } | null): { ok: false; reason: string; message: string } | null {
   const leaf = "rows" in loaded ? loaded.rows[0]! : (JSON.parse(loaded.leaf) as LeafEntry);
   const schema = cupRegLeafProblem(leaf, id);
   if (schema) return { ok: false, reason: "leaf_schema", message: `The root matches, but the entry is not a valid cup registration: ${schema}` };
-  const late = read && cupRegTimingProblem(leaf, read.blockTime);
+  const late = read && cupRegTimingProblem(leaf, read.blockTime, read.startedAt);
   if (!late) return null;
   return { ok: false, reason: read.blockTime === null ? "registration_time_unknown" : "registration_late", message: `The root matches, but the registration does not count: ${late}` };
 }

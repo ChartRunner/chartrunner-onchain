@@ -7,6 +7,7 @@ import {
   battleLeafProblem,
   cupFieldLeafProblem,
   cupFieldLeavesFromStandings,
+  cupFieldTimingProblem,
   cupRegLeaf,
   cupRegLeafProblem,
   cupRegTimingProblem,
@@ -43,7 +44,7 @@ import {
 
 const VECTORS_URL = new URL("../../../../test-vectors/v1.json", import.meta.url);
 /** sha256 of test-vectors/v1.json. The app pins the same value: update both together, and only to APPEND vectors. */
-const VECTORS_SHA256 = "172d3692761a44d8d195c35e19ada5888037fbc5e33d3f7d21234bdc65fc1850";
+const VECTORS_SHA256 = "d636c8f84563d03642435445442ed25e37df22de1bae90a1db3b743caf6b16e5";
 
 const raw = readFileSync(VECTORS_URL);
 const V = JSON.parse(raw.toString("utf8")) as Vectors;
@@ -77,6 +78,7 @@ interface Vectors {
   dailyRace: ModeVector<Omit<Parameters<typeof dailyRaceLeaf>[1], "createdAt">>;
   cupReg: { name: string; rules: Parameters<typeof cupRegLeaf>[0]; leaf: Awaited<ReturnType<typeof cupRegLeaf>>; canonical: string; root: string; count: number; memo: string }[];
   cupRegTiming: { start: number; cases: { name: string; blockTime: number | null; actualStart: number | null; counts: boolean }[] };
+  cupFieldTiming: { start: number; end: number; cases: { name: string; blockTime: number | null; counts: boolean }[] };
   cupField: { cupId: string; players: { userId: string; name: string }[]; leaves: unknown[]; root: string; count: number; memo: string };
   battle: {
     kind: "battle";
@@ -264,10 +266,10 @@ describe("cup registration leaf (SPEC 7.6)", () => {
     });
   }
   it("any changed rule gives another root", async () => {
-    const v = V.cupReg[2]!;
+    const v = V.cupReg[3]!;
     const changes: Partial<typeof v.rules>[] = [
       { markets: ["ETHUSDT"] }, { startBalance: "10000.000001" }, { durationS: 901 }, { maxLeverage: 21 }, { maxParticipants: 9 }, { startsAt: v.rules.startsAt + 1 }, { entry: "invite" },
-      { stage: "final" }, { mode: "real" }, { copyAllowed: true }, { termsSha256: null }, { geoBlock: ["US"] }, { prize: { kind: "none" } }, { prize: { kind: "host", text: "x" } },
+      { stage: "final", qualifierId: "q" }, { badge: true }, { mode: "real" }, { copyAllowed: true }, { termsSha256: null }, { geoBlock: ["US"] }, { prize: { kind: "none" } }, { prize: { kind: "host", text: "x" } },
     ];
     for (const c of changes) expect((await merkleRoot([await cupRegLeaf({ ...v.rules, ...c })])).root, JSON.stringify(c)).not.toBe(v.root);
     const same = await cupRegLeaf({ ...v.rules, geoBlock: ["GB", "US", "DE", "US"] });
@@ -275,9 +277,9 @@ describe("cup registration leaf (SPEC 7.6)", () => {
   });
   it("refuses values outside the schema", async () => {
     const r = V.cupReg[0]!.rules;
-    for (const c of [{ markets: ["A,B"] }, { markets: [] }, { startBalance: "10000" }, { durationS: 0 }, { maxLeverage: 1.5 }, { startsAt: 0 }, { finalSize: 4 }, { stage: "qualifier" as const }, { termsSha256: "x" }, { geoBlock: ["de"] }])
+    for (const c of [{ markets: ["A,B"] }, { markets: [] }, { startBalance: "10000" }, { durationS: 0 }, { maxLeverage: 1.5 }, { startsAt: 0 }, { finalSize: 4 }, { stage: "qualifier" as const }, { stage: "final" as const }, { qualifierId: "q" }, { termsSha256: "x" }, { geoBlock: ["de"] }])
       await expect(cupRegLeaf({ ...r, ...c }), JSON.stringify(c)).rejects.toThrow(/invalid cupreg leaf/);
-    const leaf = V.cupReg[2]!.leaf;
+    const leaf = V.cupReg[3]!.leaf;
     expect(cupRegLeafProblem({ ...leaf, geo: "US,DE" })).toMatch(/sorted/);
     expect(cupRegLeafProblem({ ...leaf, ph: null })).toMatch(/ph/);
     expect(cupRegLeafProblem({ ...leaf, extra: 1 })).toMatch(/exactly the keys/);
@@ -302,6 +304,11 @@ describe("cup field leaf (SPEC 7.7)", () => {
     expect(formatMemo({ kind: "cupfield", id: d.cupId, root: d.root, count: d.count })).toBe(d.memo);
     expect(await merkleRoot(await cupFieldLeavesFromStandings(d.cupId, V.cup.standings))).toEqual({ root: d.root, count: d.count });
   });
+  for (const c of V.cupFieldTiming.cases) {
+    it(`${c.counts ? "counts" : "does not count"}: ${c.name}`, () => {
+      expect(cupFieldTimingProblem(c.blockTime, V.cupFieldTiming.start, V.cupFieldTiming.end) === null).toBe(c.counts);
+    });
+  }
   it("a player left out of the results shows", async () => {
     const d = V.cupField;
     expect((await merkleRoot(await cupFieldLeavesFromStandings(d.cupId, d.players.slice(1)))).root).not.toBe(d.root);

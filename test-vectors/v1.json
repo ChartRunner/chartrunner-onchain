@@ -2007,6 +2007,8 @@
         "copyAllowed": false,
         "termsSha256": null,
         "geoBlock": [],
+        "badge": false,
+        "qualifierId": null,
         "prize": {
           "kind": "none"
         },
@@ -2027,15 +2029,17 @@
         "fin": null,
         "mode": "paper",
         "copy": false,
+        "bdg": false,
+        "qual": null,
         "terms": null,
         "geo": "",
         "pk": "none",
         "ph": null
       },
-      "canonical": "{\"bal\":\"10000.000000\",\"copy\":false,\"dur\":900,\"entry\":\"open\",\"fin\":null,\"geo\":\"\",\"id\":\"cup-vector-1\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"BTCUSDT\",\"mode\":\"paper\",\"ph\":null,\"pk\":\"none\",\"stage\":\"single\",\"start\":1798000000000,\"terms\":null,\"v\":1}",
-      "root": "811102f83a392ea5559631a190bdaa9ca9647545515b1f5004c23c74402eb3d6",
+      "canonical": "{\"bal\":\"10000.000000\",\"bdg\":false,\"copy\":false,\"dur\":900,\"entry\":\"open\",\"fin\":null,\"geo\":\"\",\"id\":\"cup-vector-1\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"BTCUSDT\",\"mode\":\"paper\",\"ph\":null,\"pk\":\"none\",\"qual\":null,\"stage\":\"single\",\"start\":1798000000000,\"terms\":null,\"v\":1}",
+      "root": "9ba848b06d150299ea9baa6a4a372ff56617be7df20e794a55dc24f15ef8a944",
       "count": 1,
-      "memo": "chartrunner:v1:cupreg:cup-vector-1:811102f83a392ea5559631a190bdaa9ca9647545515b1f5004c23c74402eb3d6:1"
+      "memo": "chartrunner:v1:cupreg:cup-vector-1:9ba848b06d150299ea9baa6a4a372ff56617be7df20e794a55dc24f15ef8a944:1"
     },
     {
       "name": "qualifier with the host's prize text",
@@ -2056,6 +2060,8 @@
         "copyAllowed": true,
         "termsSha256": null,
         "geoBlock": [],
+        "badge": false,
+        "qualifierId": null,
         "prize": {
           "kind": "host",
           "text": "A signed poster 🏆"
@@ -2077,15 +2083,69 @@
         "fin": 4,
         "mode": "paper",
         "copy": true,
+        "bdg": false,
+        "qual": null,
         "terms": null,
         "geo": "",
         "pk": "host",
         "ph": "b1f9f36ef03bd54f3e0f0cbe2c69fd15e87d691eff5cbf190868dad083887a3b"
       },
-      "canonical": "{\"bal\":\"10000.000000\",\"copy\":true,\"dur\":900,\"entry\":\"invite\",\"fin\":4,\"geo\":\"\",\"id\":\"cup-vector-2\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"phx:SOL,ETHUSDT\",\"mode\":\"paper\",\"ph\":\"b1f9f36ef03bd54f3e0f0cbe2c69fd15e87d691eff5cbf190868dad083887a3b\",\"pk\":\"host\",\"stage\":\"qualifier\",\"start\":1798000000000,\"terms\":null,\"v\":1}",
-      "root": "808df3546f92bc46084fec17aaca6c0f3a0402e5d40618e96ded67c047693c83",
+      "canonical": "{\"bal\":\"10000.000000\",\"bdg\":false,\"copy\":true,\"dur\":900,\"entry\":\"invite\",\"fin\":4,\"geo\":\"\",\"id\":\"cup-vector-2\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"phx:SOL,ETHUSDT\",\"mode\":\"paper\",\"ph\":\"b1f9f36ef03bd54f3e0f0cbe2c69fd15e87d691eff5cbf190868dad083887a3b\",\"pk\":\"host\",\"qual\":null,\"stage\":\"qualifier\",\"start\":1798000000000,\"terms\":null,\"v\":1}",
+      "root": "0744c25614d1f7a4c426c3ad3b8b1076fb03195d5422f8fd26730ad4883645ad",
       "count": 1,
-      "memo": "chartrunner:v1:cupreg:cup-vector-2:808df3546f92bc46084fec17aaca6c0f3a0402e5d40618e96ded67c047693c83:1"
+      "memo": "chartrunner:v1:cupreg:cup-vector-2:0744c25614d1f7a4c426c3ad3b8b1076fb03195d5422f8fd26730ad4883645ad:1"
+    },
+    {
+      "name": "final with a badge",
+      "rules": {
+        "markets": [
+          "BTCUSDT"
+        ],
+        "startBalance": "10000.000000",
+        "durationS": 900,
+        "maxLeverage": 20,
+        "maxParticipants": 8,
+        "startsAt": 1798000000000,
+        "entry": "invite",
+        "stage": "final",
+        "finalSize": null,
+        "mode": "paper",
+        "copyAllowed": false,
+        "termsSha256": null,
+        "geoBlock": [],
+        "badge": true,
+        "qualifierId": "cup-vector-2",
+        "prize": {
+          "kind": "none"
+        },
+        "cupId": "cup-vector-4"
+      },
+      "leaf": {
+        "v": 1,
+        "k": "cupreg",
+        "id": "cup-vector-4",
+        "mk": "BTCUSDT",
+        "bal": "10000.000000",
+        "dur": 900,
+        "lev": 20,
+        "max": 8,
+        "start": 1798000000000,
+        "entry": "invite",
+        "stage": "final",
+        "fin": null,
+        "mode": "paper",
+        "copy": false,
+        "bdg": true,
+        "qual": "cup-vector-2",
+        "terms": null,
+        "geo": "",
+        "pk": "none",
+        "ph": null
+      },
+      "canonical": "{\"bal\":\"10000.000000\",\"bdg\":true,\"copy\":false,\"dur\":900,\"entry\":\"invite\",\"fin\":null,\"geo\":\"\",\"id\":\"cup-vector-4\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"BTCUSDT\",\"mode\":\"paper\",\"ph\":null,\"pk\":\"none\",\"qual\":\"cup-vector-2\",\"stage\":\"final\",\"start\":1798000000000,\"terms\":null,\"v\":1}",
+      "root": "7910428acba642148e7eb79acc081d39ea8b2db9ee3697653a1c4e8e8f36ed44",
+      "count": 1,
+      "memo": "chartrunner:v1:cupreg:cup-vector-4:7910428acba642148e7eb79acc081d39ea8b2db9ee3697653a1c4e8e8f36ed44:1"
     },
     {
       "name": "terms, countries and a sponsor",
@@ -2109,6 +2169,8 @@
           "DE",
           "GB"
         ],
+        "badge": false,
+        "qualifierId": null,
         "prize": {
           "kind": "sponsor",
           "sponsor": {
@@ -2135,15 +2197,17 @@
         "fin": null,
         "mode": "paper",
         "copy": false,
+        "bdg": false,
+        "qual": null,
         "terms": "3333333333333333333333333333333333333333333333333333333333333333",
         "geo": "DE,GB,US",
         "pk": "sponsor",
         "ph": "6d1d38ec10c7be1bca68fb45e2203eb1486aef96096eda075da473d978d8328a"
       },
-      "canonical": "{\"bal\":\"10000.000000\",\"copy\":false,\"dur\":900,\"entry\":\"open\",\"fin\":null,\"geo\":\"DE,GB,US\",\"id\":\"cup-vector-3\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"BTCUSDT\",\"mode\":\"paper\",\"ph\":\"6d1d38ec10c7be1bca68fb45e2203eb1486aef96096eda075da473d978d8328a\",\"pk\":\"sponsor\",\"stage\":\"single\",\"start\":1798000000000,\"terms\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"v\":1}",
-      "root": "804979aa30ebabdc98abbe358170bc2867202f40666db92257dd604c9f434b0b",
+      "canonical": "{\"bal\":\"10000.000000\",\"bdg\":false,\"copy\":false,\"dur\":900,\"entry\":\"open\",\"fin\":null,\"geo\":\"DE,GB,US\",\"id\":\"cup-vector-3\",\"k\":\"cupreg\",\"lev\":20,\"max\":8,\"mk\":\"BTCUSDT\",\"mode\":\"paper\",\"ph\":\"6d1d38ec10c7be1bca68fb45e2203eb1486aef96096eda075da473d978d8328a\",\"pk\":\"sponsor\",\"qual\":null,\"stage\":\"single\",\"start\":1798000000000,\"terms\":\"3333333333333333333333333333333333333333333333333333333333333333\",\"v\":1}",
+      "root": "37f7c01e4a3f5ebb5dd17e86be89aaf5a16c681c97abd4a3943b0ee4a22f2664",
       "count": 1,
-      "memo": "chartrunner:v1:cupreg:cup-vector-3:804979aa30ebabdc98abbe358170bc2867202f40666db92257dd604c9f434b0b:1"
+      "memo": "chartrunner:v1:cupreg:cup-vector-3:37f7c01e4a3f5ebb5dd17e86be89aaf5a16c681c97abd4a3943b0ee4a22f2664:1"
     }
   ],
   "cupRegTiming": {
@@ -2171,6 +2235,37 @@
         "name": "block time unknown",
         "blockTime": null,
         "actualStart": null,
+        "counts": false
+      }
+    ]
+  },
+  "cupFieldTiming": {
+    "start": 1798000000000,
+    "end": 1798000900000,
+    "cases": [
+      {
+        "name": "at the start",
+        "blockTime": 1798000000,
+        "counts": true
+      },
+      {
+        "name": "a second before the end",
+        "blockTime": 1798000899,
+        "counts": true
+      },
+      {
+        "name": "a second before the start",
+        "blockTime": 1797999999,
+        "counts": false
+      },
+      {
+        "name": "at the end",
+        "blockTime": 1798000900,
+        "counts": false
+      },
+      {
+        "name": "block time unknown",
+        "blockTime": null,
         "counts": false
       }
     ]

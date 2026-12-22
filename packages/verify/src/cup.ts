@@ -36,6 +36,10 @@ export interface CupRules {
   termsSha256: string | null;
   /** Countries (ISO 3166-1 alpha-2) this cup refuses on top of the platform's own list, in any order. */
   geoBlock: readonly string[];
+  /** The winner gets a badge in the app. */
+  badge: boolean;
+  /** A final's qualifier: the cup id its players came from. Null for every other stage. */
+  qualifierId: string | null;
   /** The declared prize: none, the host's own text, or a sponsor's. */
   prize: { kind: "none" } | { kind: "host"; text: string } | { kind: "sponsor"; sponsor: CupSponsorInput };
 }
@@ -48,7 +52,7 @@ export async function prizeHash(prize: CupRules["prize"]): Promise<string | null
   return sha256Hex(`chartrunner:prize:${canonicalJson({ name, url, pays, category })}`);
 }
 
-const REG_KEYS = ["bal", "copy", "dur", "entry", "fin", "geo", "id", "k", "lev", "max", "mk", "mode", "ph", "pk", "stage", "start", "terms", "v"] as const;
+const REG_KEYS = ["bal", "bdg", "copy", "dur", "entry", "fin", "geo", "id", "k", "lev", "max", "mk", "mode", "ph", "pk", "qual", "stage", "start", "terms", "v"] as const;
 const FIELD_KEYS = ["h", "id", "k", "u", "v"] as const;
 const posInt = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1;
 
@@ -79,6 +83,8 @@ export function cupRegLeafProblem(leaf: unknown, cupId?: string): string | null 
   if (o.stage === "qualifier" ? !posInt(o.fin) : o.fin !== null) return "fin must be the final's places for a qualifier and null otherwise";
   if (o.mode !== "paper" && o.mode !== "real") return "mode must be paper or real";
   if (typeof o.copy !== "boolean") return "copy must be a boolean";
+  if (typeof o.bdg !== "boolean") return "bdg must be a boolean";
+  if (o.stage === "final" ? typeof o.qual !== "string" || o.qual === "" : o.qual !== null) return "qual must be the qualifier's cup id for a final and null otherwise";
   if (o.terms !== null && !isHash(o.terms)) return "terms must be 64 lowercase hex or null";
   if (typeof o.geo !== "string" || !/^([A-Z]{2}(,[A-Z]{2})*)?$/.test(o.geo)) return "geo must be two-letter country codes joined by a comma";
   const geo = o.geo === "" ? [] : o.geo.split(",");
@@ -89,7 +95,8 @@ export function cupRegLeafProblem(leaf: unknown, cupId?: string): string | null 
 }
 
 /**
- * The registration leaf of a cup (format v1, kind "cupreg"): every rule a player could have been told before the start.
+ * The registration leaf of a cup (format v1, kind "cupreg"): the rules listed in SPEC 7.6, which also names
+ * what a registration leaves out.
  * Throws when an input is outside SPEC 7.6. Keep in sync with SPEC.md section 7.6.
  */
 export async function cupRegLeaf(r: CupRules): Promise<LeafEntry> {
@@ -109,6 +116,8 @@ export async function cupRegLeaf(r: CupRules): Promise<LeafEntry> {
     fin: r.finalSize,
     mode: r.mode,
     copy: r.copyAllowed,
+    bdg: r.badge,
+    qual: r.qualifierId,
     terms: r.termsSha256,
     geo: [...new Set(r.geoBlock)].sort().join(","),
     pk: r.prize.kind,
@@ -130,6 +139,18 @@ export function cupRegTimingProblem(leaf: LeafEntry, blockTime: number | null, a
   if (blockTime === null || !Number.isSafeInteger(blockTime)) return "the block time is unknown";
   if (blockTime * 1000 >= planned) return "the registration was written at or after the start it names";
   if (actualStartMs !== undefined && blockTime * 1000 >= actualStartMs) return "the registration was written at or after the cup's start";
+  return null;
+}
+
+/**
+ * Whether a field counts (SPEC 7.7): its block's time must lie at or after the cup's start and before its end, both from
+ * the results document. Later, it could have been built to fit the results. Null when it counts, else the reason.
+ */
+export function cupFieldTimingProblem(blockTime: number | null, startsAtMs: number, endsAtMs: number): string | null {
+  if (blockTime === null || !Number.isSafeInteger(blockTime)) return "the block time is unknown";
+  if (!Number.isSafeInteger(startsAtMs) || !Number.isSafeInteger(endsAtMs)) return "the cup's start and end are unknown";
+  if (blockTime * 1000 < startsAtMs) return "the field was written before the cup's start";
+  if (blockTime * 1000 >= endsAtMs) return "the field was written at or after the cup's end";
   return null;
 }
 
