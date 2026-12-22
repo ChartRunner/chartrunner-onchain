@@ -1,10 +1,11 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
 import { cupLeavesFromStandings } from "./leaves.ts";
 import { anchorStanding, checkEquivocation, DEFAULT_MAX_SIGNATURES, type AnchorStanding, type EquivocationResult } from "./equivocation.ts";
 import { fetchMemo, type SignatureCheck } from "./rpc.ts";
 import { verifyAgainstMemo, type VerifyResult } from "./verify.ts";
-import type { ProofStep } from "./merkle.ts";
+import type { LeafEntry, ProofStep } from "./merkle.ts";
 import { ANCHOR_KINDS, isKind, isOperatorKind, type AnchorKind } from "./kinds.ts";
 import { base58Decode } from "./sigcheck.ts";
 import { operatorTermsProblem, parseOperatorTerm, type OperatorTerm } from "./operators.ts";
@@ -46,6 +47,10 @@ export const USAGE = `chartrunner-verify: check a ChartRunner result against its
                        (with a loud warning) and fails (exit 1) otherwise; a duplicate (same root and count) is a
                        warning; a scan that cannot complete, or does not find the checked transaction, is an
                        error (exit 2), never a pass
+  A cup registration (kind cupreg, SPEC 7.6) counts only when it was written before the start it names. With --sig this
+  is checked against the transaction's block time: too late fails (exit 1), no block time is an error (exit 2).
+  With --memo it cannot be checked, and a warning says so.
+
   --max-signatures <n> with --check-equivocation: how many operator signatures to read at most, a plain decimal
                        integer >= 1 (default ${DEFAULT_MAX_SIGNATURES})
   --json            print the result as JSON
@@ -72,6 +77,8 @@ const MISMATCH = new Set([
   "equivocation",
   "bad_signature",
   "tx_mismatch",
+  "leaf_schema",
+  "registration_late",
 ]);
 
 /** Exit code for a result: 0 verified, 1 the data does not match the anchor, 2 anything that prevented a verdict. */
@@ -226,6 +233,7 @@ export async function main(
 
   let memoText = args.memo; // exact text: no trimming, same strictness as parseMemoStrict
   let chain: Chain | undefined;
+  let blockTime: number | null = null;
   if (args.sig !== undefined) {
     const got = await fetchMemo(args.sig, { rpcUrl: args.rpc!, ...(rotation ? { expectOperators: operatorTerms } : { expectSigner: operatorTerms[0]?.address }), verifySignature: args.verifySignature });
     if (!got.ok) return report(io, args.json, { ok: false, reason: got.reason, message: got.message }, undefined);
@@ -239,11 +247,17 @@ export async function main(
       );
     }
     memoText = got.memo;
+    blockTime = got.blockTime;
     chain = { feePayer: got.feePayer, slot: got.slot, signatureCheck: got.signatureCheck, warnings: [] };
   }
 
   const expect = { ...(args.kind ? { kind: args.kind as AnchorKind } : {}), ...(args.id ? { id: args.id } : {}) };
   const result = await verifyAgainstMemo({ ...loaded, memoText: memoText!, expect } as Parameters<typeof verifyAgainstMemo>[0]);
+  if (result.ok && result.memo.kind === "cupreg") {
+    const bad = registrationProblem(loaded, result.memo.id, chain ? { blockTime } : null);
+    if (bad) return report(io, args.json, bad, chain);
+    if (!chain) io.err("WARNING   registration time NOT checked: it needs --sig (the memo text carries no time)");
+  }
   if (!result.ok || !args.checkEquivocation || !chain) return report(io, args.json, result, chain);
 
   // SPEC 2.5: the first finalized operator memo for this kind/id wins. Is the checked one it?
@@ -274,6 +288,16 @@ export async function main(
   const w = standingWarning(st);
   if (w) chain.warnings.push(w);
   return report(io, args.json, result, chain);
+}
+
+/** SPEC 7.6 beyond the root: the leaf's schema, and (with a chain read) that it was written before the start it names. */
+function registrationProblem(loaded: Loaded, id: string, read: { blockTime: number | null } | null): { ok: false; reason: string; message: string } | null {
+  const leaf = "rows" in loaded ? loaded.rows[0]! : (JSON.parse(loaded.leaf) as LeafEntry);
+  const schema = cupRegLeafProblem(leaf, id);
+  if (schema) return { ok: false, reason: "leaf_schema", message: `The root matches, but the entry is not a valid cup registration: ${schema}` };
+  const late = read && cupRegTimingProblem(leaf, read.blockTime);
+  if (!late) return null;
+  return { ok: false, reason: read.blockTime === null ? "registration_time_unknown" : "registration_late", message: `The root matches, but the registration does not count: ${late}` };
 }
 
 interface Chain {

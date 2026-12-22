@@ -571,7 +571,9 @@ holds or paid it.
 One leaf per player who held a place in the cup when it started, written after the start, when no place can be taken any
 more. Exactly these five keys: `v` is `1`, `k` the kind, `id` the cup id, `u` and `h` the pseudonyms of 7.2.
 
-Every player of the field has a standing in the frozen results, disqualified ones included. So a holder of the full
+Every player of the field has a standing in the frozen results, disqualified ones included. The one exception is an
+account that was deleted, or combined with another one, while the cup ran: its field leaf then has no matching
+standing. A difference is therefore a question to the operator, not proof of tampering. A holder of the full
 standings can rebuild the field root from their `userId` and `name` (`cupFieldLeavesFromStandings`) and compare: a
 player added or left out between the start and the results gives a different root. A verifier that holds only `cup`
 leaves can do the same with their `u` and `h`.
