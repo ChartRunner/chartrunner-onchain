@@ -55,7 +55,7 @@ export async function prizeHash(prize: CupRules["prize"]): Promise<string | null
 
 const REG_KEYS = ["bal", "bdg", "copy", "dur", "entry", "fin", "geo", "id", "k", "lev", "max", "mk", "mode", "ph", "pk", "qual", "stage", "start", "terms", "v"] as const;
 const FIELD_KEYS = ["h", "id", "k", "u", "v"] as const;
-const PAY_KEYS = ["amt", "h", "id", "k", "mint", "rank", "sig", "to", "u", "v"] as const;
+const PAY_KEYS = ["amt", "h", "id", "k", "mint", "rank", "salt", "sig", "to", "u", "v"] as const;
 const posInt = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1;
 
 /** Null when `leaf` is a flat object with exactly `keys` (sorted), else the reason. */
@@ -198,6 +198,11 @@ export interface CupPayment {
   to: string;
   /** Signature of the paying transaction. */
   signature: string;
+  /**
+   * 32 random bytes as 64 lowercase hex, new for every payment and shown only with the leaf. Everything else in it can be
+   * guessed from public data, so without this anybody could test names against wallets.
+   */
+  salt: string;
 }
 
 const ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -216,6 +221,7 @@ export function cupPayLeafProblem(leaf: unknown, cupId?: string): string | null 
   if (!posInt(o.rank)) return "rank must be an integer, 1 or more";
   if (!isHash(o.u)) return "u must be 64 lowercase hex";
   if (!isHash(o.h)) return "h must be 64 lowercase hex";
+  if (!isHash(o.salt)) return "salt must be 64 lowercase hex";
   if (typeof o.mint !== "string" || !ADDRESS_RE.test(o.mint)) return "mint must be a base58 address";
   if (typeof o.amt !== "string" || !/^[1-9][0-9]{0,19}$/.test(o.amt) || BigInt(o.amt) > MAX_U64) return "amt must be a positive whole number of the token's smallest unit, as a string";
   if (typeof o.to !== "string" || !ADDRESS_RE.test(o.to)) return "to must be a base58 address";
@@ -240,7 +246,7 @@ export function cupPayLeavesProblem(leaves: readonly unknown[], cupId?: string):
 /** One payment leaf (format v1, kind "cuppay"). Throws when an input is outside SPEC 7.8. */
 export async function cupPayLeaf(cupId: string, p: CupPayment): Promise<LeafEntry> {
   if (p.userId === "") throw new Error("invalid cuppay leaf: userId must not be empty");
-  const leaf: LeafEntry = { v: 1, k: "cuppay", id: cupId, rank: p.rank, u: await userHash(p.userId), h: await handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature };
+  const leaf: LeafEntry = { v: 1, k: "cuppay", id: cupId, rank: p.rank, u: await userHash(p.userId), h: await handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature, salt: p.salt };
   const problem = cupPayLeafProblem(leaf);
   if (problem) throw new Error(`invalid cuppay leaf: ${problem}`);
   return leaf;

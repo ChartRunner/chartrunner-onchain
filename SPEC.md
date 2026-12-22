@@ -597,10 +597,10 @@ leaves can do the same with their `u` and `h`.
 ### 7.8 Cup payment leaf (`cuppay`)
 
 ```json
-{"amt":"500000000","h":"<hex>","id":"<cup id>","k":"cuppay","mint":"<address>","rank":1,"sig":"<signature>","to":"<address>","u":"<hex>","v":1}
+{"amt":"500000000","h":"<hex>","id":"<cup id>","k":"cuppay","mint":"<address>","rank":1,"salt":"<hex>","sig":"<signature>","to":"<address>","u":"<hex>","v":1}
 ```
 
-One leaf per prize that was paid. Exactly these ten keys:
+One leaf per prize that was paid. Exactly these eleven keys:
 
 | key    | value |
 | ------ | ----- |
@@ -613,6 +613,7 @@ One leaf per prize that was paid. Exactly these ten keys:
 | `amt`  | the amount in the token's smallest unit: a decimal string of digits, no sign, no leading zeros, `1` to `18446744073709551615` |
 | `to`   | the wallet that received it, base58: the owner, not its token account |
 | `sig`  | the paying transaction's signature, base58 |
+| `salt` | 32 random bytes as 64 lowercase hex, new for every payment |
 
 A transfer counts once: a verifier MUST reject an anchor when two leaves it holds have the same `sig`, `to` and `mint`,
 or when a leaf breaks these rules. References: `cupPayLeafProblem`, `cupPayLeavesProblem`.
@@ -632,7 +633,9 @@ A verifier that cannot read the transaction MUST report the payment as not check
 payment. A cup without one says nothing about its prizes: they may be unpaid, or paid and not recorded.
 
 **Privacy.** A leaf links a player's name to a wallet. Who publishes leaves of this kind MUST have the player's consent;
-otherwise a leaf and its proof go only to the player and to whoever paid.
+otherwise a leaf and its proof go only to the player and to whoever paid. The `salt` keeps the hash from giving the link away:
+names, ranks and transfers are public, so without it anybody could hash every combination and compare with the root, or with a
+sibling in a proof. The issuer MUST take it from a cryptographic random source and MUST NOT publish it apart from the leaf.
 
 ### 7.9 All leaf schemas
 

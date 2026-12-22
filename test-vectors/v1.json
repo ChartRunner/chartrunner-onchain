@@ -2402,7 +2402,8 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amount": "500000000",
         "to": "123456789123456789123456789123456789A",
-        "signature": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+        "signature": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222",
+        "salt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
       {
         "userId": "user-0002",
@@ -2411,7 +2412,8 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amount": "300000000",
         "to": "123456789123456789123456789123456789B",
-        "signature": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+        "signature": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222",
+        "salt": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       },
       {
         "userId": "user-0003",
@@ -2420,7 +2422,8 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amount": "18446744073709551615",
         "to": "123456789123456789123456789123456789C",
-        "signature": "3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"
+        "signature": "3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333",
+        "salt": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
       }
     ],
     "leaves": [
@@ -2434,7 +2437,8 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amt": "500000000",
         "to": "123456789123456789123456789123456789A",
-        "sig": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+        "sig": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222",
+        "salt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       },
       {
         "v": 1,
@@ -2446,7 +2450,8 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amt": "300000000",
         "to": "123456789123456789123456789123456789B",
-        "sig": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
+        "sig": "2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222",
+        "salt": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       },
       {
         "v": 1,
@@ -2458,62 +2463,63 @@
         "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
         "amt": "18446744073709551615",
         "to": "123456789123456789123456789123456789C",
-        "sig": "3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333"
+        "sig": "3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333",
+        "salt": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
       }
     ],
-    "root": "0484bdc040725a72823623f62b485fc10d6b73aa78460574f7c2d36de3950d5f",
+    "root": "3633080c474957acce06adb3244c73c78dc1d1b056c51d53a9fab88a7518ca63",
     "count": 3,
-    "memo": "chartrunner:v1:cuppay:cup-vector-1:0484bdc040725a72823623f62b485fc10d6b73aa78460574f7c2d36de3950d5f:3",
+    "memo": "chartrunner:v1:cuppay:cup-vector-1:3633080c474957acce06adb3244c73c78dc1d1b056c51d53a9fab88a7518ca63:3",
     "sortedLeaves": [
       {
-        "canonical": "{\"amt\":\"300000000\",\"h\":\"9f867447463fd16b1713794175b80e4012bfd1e3b643495788a069b0a18a4a65\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":2,\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789B\",\"u\":\"a6d5c991038c029b47c91c6eb02528bdb8cfbf7599d42050b45bf1dfe4fe8310\",\"v\":1}",
-        "hash": "1b7e6639e548ddb0aa471d54d81d031ce4eaccca6a0976da8f8d530bcf345d37"
+        "canonical": "{\"amt\":\"300000000\",\"h\":\"9f867447463fd16b1713794175b80e4012bfd1e3b643495788a069b0a18a4a65\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":2,\"salt\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789B\",\"u\":\"a6d5c991038c029b47c91c6eb02528bdb8cfbf7599d42050b45bf1dfe4fe8310\",\"v\":1}",
+        "hash": "2cff97b2585ee8382ad0a448d88fc8f5a960f62912281c0140b13019c46080a8"
       },
       {
-        "canonical": "{\"amt\":\"500000000\",\"h\":\"f0a86417a98d7c30b21117edb4cf41047add8ac05215fe7ed7fe4708143b07ee\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":1,\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789A\",\"u\":\"cd1b65904801cca9643aaf213b69368b1725517f018a75f2b2548a152584cf10\",\"v\":1}",
-        "hash": "d0143c4c2898c4a22da2f66591577816790b4a924ddf11185f2f63b6afa5d1b8"
+        "canonical": "{\"amt\":\"18446744073709551615\",\"h\":\"37e5c092ea11c0e8377ed7cb67655cbe9743db9622c32c5043ac103184e8564a\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":3,\"salt\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"sig\":\"3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333\",\"to\":\"123456789123456789123456789123456789C\",\"u\":\"ebba193792b200e77597b72e0519249a826db487dee7f7e3a6c0ef10eaae81c6\",\"v\":1}",
+        "hash": "8920397fcb23ee42b702e1a053b204a50c360bee495c91f764b309b2238ebf1b"
       },
       {
-        "canonical": "{\"amt\":\"18446744073709551615\",\"h\":\"37e5c092ea11c0e8377ed7cb67655cbe9743db9622c32c5043ac103184e8564a\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":3,\"sig\":\"3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333\",\"to\":\"123456789123456789123456789123456789C\",\"u\":\"ebba193792b200e77597b72e0519249a826db487dee7f7e3a6c0ef10eaae81c6\",\"v\":1}",
-        "hash": "ee5db5c4d9d083c671b1450be34b4d2d0fc46d088bee855e2c18d27ae34ea506"
+        "canonical": "{\"amt\":\"500000000\",\"h\":\"f0a86417a98d7c30b21117edb4cf41047add8ac05215fe7ed7fe4708143b07ee\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":1,\"salt\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789A\",\"u\":\"cd1b65904801cca9643aaf213b69368b1725517f018a75f2b2548a152584cf10\",\"v\":1}",
+        "hash": "e98e310ee90922e3e1207134c9c2e04d3d4cccc02f147c590ff190bcc2f62fc7"
       }
     ],
     "proofs": [
       {
         "index": 0,
-        "leaf": "{\"amt\":\"300000000\",\"h\":\"9f867447463fd16b1713794175b80e4012bfd1e3b643495788a069b0a18a4a65\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":2,\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789B\",\"u\":\"a6d5c991038c029b47c91c6eb02528bdb8cfbf7599d42050b45bf1dfe4fe8310\",\"v\":1}",
+        "leaf": "{\"amt\":\"300000000\",\"h\":\"9f867447463fd16b1713794175b80e4012bfd1e3b643495788a069b0a18a4a65\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":2,\"salt\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789B\",\"u\":\"a6d5c991038c029b47c91c6eb02528bdb8cfbf7599d42050b45bf1dfe4fe8310\",\"v\":1}",
         "proof": [
           {
             "side": "R",
-            "hash": "d0143c4c2898c4a22da2f66591577816790b4a924ddf11185f2f63b6afa5d1b8"
+            "hash": "8920397fcb23ee42b702e1a053b204a50c360bee495c91f764b309b2238ebf1b"
           },
           {
             "side": "R",
-            "hash": "ee5db5c4d9d083c671b1450be34b4d2d0fc46d088bee855e2c18d27ae34ea506"
+            "hash": "e98e310ee90922e3e1207134c9c2e04d3d4cccc02f147c590ff190bcc2f62fc7"
           }
         ]
       },
       {
         "index": 1,
-        "leaf": "{\"amt\":\"500000000\",\"h\":\"f0a86417a98d7c30b21117edb4cf41047add8ac05215fe7ed7fe4708143b07ee\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":1,\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789A\",\"u\":\"cd1b65904801cca9643aaf213b69368b1725517f018a75f2b2548a152584cf10\",\"v\":1}",
+        "leaf": "{\"amt\":\"18446744073709551615\",\"h\":\"37e5c092ea11c0e8377ed7cb67655cbe9743db9622c32c5043ac103184e8564a\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":3,\"salt\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"sig\":\"3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333\",\"to\":\"123456789123456789123456789123456789C\",\"u\":\"ebba193792b200e77597b72e0519249a826db487dee7f7e3a6c0ef10eaae81c6\",\"v\":1}",
         "proof": [
           {
             "side": "L",
-            "hash": "1b7e6639e548ddb0aa471d54d81d031ce4eaccca6a0976da8f8d530bcf345d37"
+            "hash": "2cff97b2585ee8382ad0a448d88fc8f5a960f62912281c0140b13019c46080a8"
           },
           {
             "side": "R",
-            "hash": "ee5db5c4d9d083c671b1450be34b4d2d0fc46d088bee855e2c18d27ae34ea506"
+            "hash": "e98e310ee90922e3e1207134c9c2e04d3d4cccc02f147c590ff190bcc2f62fc7"
           }
         ]
       },
       {
         "index": 2,
-        "leaf": "{\"amt\":\"18446744073709551615\",\"h\":\"37e5c092ea11c0e8377ed7cb67655cbe9743db9622c32c5043ac103184e8564a\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":3,\"sig\":\"3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333\",\"to\":\"123456789123456789123456789123456789C\",\"u\":\"ebba193792b200e77597b72e0519249a826db487dee7f7e3a6c0ef10eaae81c6\",\"v\":1}",
+        "leaf": "{\"amt\":\"500000000\",\"h\":\"f0a86417a98d7c30b21117edb4cf41047add8ac05215fe7ed7fe4708143b07ee\",\"id\":\"cup-vector-1\",\"k\":\"cuppay\",\"mint\":\"4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU\",\"rank\":1,\"salt\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"sig\":\"2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222\",\"to\":\"123456789123456789123456789123456789A\",\"u\":\"cd1b65904801cca9643aaf213b69368b1725517f018a75f2b2548a152584cf10\",\"v\":1}",
         "proof": [
           {
             "side": "L",
-            "hash": "37e61155e8e3e03be8aee7e9e4385e23fbcdcf8db865453084b461b0435e68fc"
+            "hash": "de82254c82b819c92d159fa9c56d4b186951a0f0680c0b3110e66ee6a391457d"
           }
         ]
       }

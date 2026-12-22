@@ -48,7 +48,7 @@ import {
 
 const VECTORS_URL = new URL("../../../../test-vectors/v1.json", import.meta.url);
 /** sha256 of test-vectors/v1.json. The app pins the same value: update both together, and only to APPEND vectors. */
-const VECTORS_SHA256 = "249acb71f730ea35b5cbef649cdf8f965069d72fd228322f2e528649a1671947";
+const VECTORS_SHA256 = "61cb10712d23335a6ed1391041369de9e08ef71c515e2efc51417030fd75a56a";
 
 const raw = readFileSync(VECTORS_URL);
 const V = JSON.parse(raw.toString("utf8")) as Vectors;
@@ -341,6 +341,7 @@ describe("cup payment leaf (SPEC 7.8)", () => {
     expect(cupPayLeafProblem({ ...l, to: "0OIl" })).toMatch(/to must/);
     expect(cupPayLeafProblem({ ...l, sig: "x" })).toMatch(/sig must/);
     expect(cupPayLeafProblem({ ...l, rank: 0 })).toMatch(/rank/);
+    for (const salt of ["", "a".repeat(32), undefined]) expect(cupPayLeafProblem({ ...l, salt })).toMatch(/salt/);
     expect(cupPayLeafProblem({ ...l, extra: 1 })).toMatch(/exactly the keys/);
     expect(cupPayLeafProblem(l, "another-cup")).toMatch(/id/);
   });

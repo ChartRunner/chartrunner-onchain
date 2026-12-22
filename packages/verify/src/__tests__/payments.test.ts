@@ -27,7 +27,7 @@ const rpc = (txs: Record<string, unknown>) =>
     const [signature] = (JSON.parse(String(init.body)) as { params: [string] }).params;
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: txs[signature] ?? null }));
   }) as typeof fetch;
-const leaf = (over: Partial<Parameters<typeof cupPayLeaf>[1]> = {}) => cupPayLeaf("cup-1", { userId: "u1", name: "Ann", rank: 1, mint: MINT, amount: "500", to: ANN, signature: PAID, ...over });
+const leaf = (over: Partial<Parameters<typeof cupPayLeaf>[1]> = {}) => cupPayLeaf("cup-1", { userId: "u1", name: "Ann", rank: 1, mint: MINT, amount: "500", to: ANN, signature: PAID, salt: "a".repeat(64), ...over });
 const both = () => Promise.all([leaf(), leaf({ userId: "u2", name: "Ben", rank: 2, amount: "300", to: BEN })]);
 const check = async (tx: unknown, leaves?: LeafEntry[], opts = {}) => checkCupPayments(leaves ?? (await both()), { rpcUrl: "https://rpc.example", fetch: rpc({ [PAID]: tx }), ...opts });
 

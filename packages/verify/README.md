@@ -89,7 +89,7 @@ whether a registration was written before the start, with the `blockTime` that `
 `cupFieldLeavesFromStandings` rebuilds the field from a results document, and `cupFieldTimingProblem` says whether it was
 written while the cup ran. See SPEC.md sections 7.6 and 7.7.
 
-A cup payment (`cupPayLeaf`, kind `cuppay`) is `{v:1, k:"cuppay", id, rank, u, h, mint, amt, to, sig}` per prize that was
+A cup payment (`cupPayLeaf`, kind `cuppay`) is `{v:1, k:"cuppay", id, rank, u, h, mint, amt, to, sig, salt}` per prize that was
 paid. The root alone does not show that the money arrived: `checkCupPayments(leaves, { rpcUrl })` reads each paying
 transaction from the chain and compares what the wallet received. See SPEC.md section 7.8.
 

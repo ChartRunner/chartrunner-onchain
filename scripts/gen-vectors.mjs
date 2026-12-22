@@ -101,7 +101,7 @@ const cupRegLeaf = (r) => ({
 // SPEC 7.7
 const cupFieldLeaf = (cupId, s) => ({ v: 1, k: "cupfield", id: cupId, u: userHash(s.userId), h: handleHash(s.name) });
 // SPEC 7.8
-const cupPayLeaf = (cupId, p) => ({ v: 1, k: "cuppay", id: cupId, rank: p.rank, u: userHash(p.userId), h: handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature });
+const cupPayLeaf = (cupId, p) => ({ v: 1, k: "cuppay", id: cupId, rank: p.rank, u: userHash(p.userId), h: handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature, salt: p.salt });
 
 // ---- inputs (all synthetic) ----
 const canonicalCases = [
@@ -379,13 +379,14 @@ function build() {
   const raceLeaves = dailyRaceRows.map((r) => dailyRaceLeaf(dailyModesDate, r));
   const battleLeaves = battleStandings.map((s) => battleLeaf(battleWindow, s));
   const fieldLeaves = standings.map((s) => cupFieldLeaf(cupId, s));
-  // Three winners; the first two were paid in one transaction. Mint, wallets and signatures are made up.
+  // Three winners; the first two were paid in one transaction. Mint, wallets, signatures and salts are made up.
   const payments = standings.slice(0, 3).map(({ userId, name, rank }, i) => ({
     userId, name, rank,
     mint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     amount: ["500000000", "300000000", "18446744073709551615"][i],
     to: "123456789".repeat(4) + "ABC"[i],
     signature: (i < 2 ? "2" : "3").repeat(88),
+    salt: "abc"[i].repeat(64),
   }));
   const payLeaves = payments.map((p) => cupPayLeaf(cupId, p));
   for (const [name, blockTime, actual, counts] of TIMING) {
