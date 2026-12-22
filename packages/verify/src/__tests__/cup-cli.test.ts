@@ -77,6 +77,21 @@ describe("chartrunner-verify: cup fields", () => {
     expect((await field(doc, "offline")).out).toContain("NOT checked");
     expect((await field(await cupFieldLeavesFromStandings("cup-1", standings), START / 1000 + 30)).out).toContain("NOT checked");
   });
+  it("refuses a field entry outside the schema or of another cup", async () => {
+    const bad = [{ id: "cup-2", u: "x", h: "y", extra: 1 }];
+    expect(await check("cupfield", bad, bad, START / 1000 + 30)).toMatchObject({ code: 1, out: expect.stringContaining("leaf_schema") });
+    const other = await cupFieldLeavesFromStandings("cup-2", standings);
+    expect(await check("cupfield", other, other, START / 1000 + 30)).toMatchObject({ code: 1, out: expect.stringContaining("leaf_schema") });
+  });
+  it("--json says what became of the time check", async () => {
+    const leaves = await cupFieldLeavesFromStandings("cup-1", standings);
+    expect((await check("cupfield", leaves, doc, START / 1000 + 30, ["--json"])).out).toContain('"timing":"checked"');
+    expect((await check("cupfield", leaves, leaves, START / 1000 + 30, ["--json"])).out).toContain('"timing":"not_checked"');
+    const leaf = await cupRegLeaf(rules);
+    expect((await run(leaf, "offline", "--json")).out).toContain('"timing":"not_checked"');
+    expect((await run(leaf, START / 1000 - 1, "--json")).out).toContain('"timing":"planned_start_only"');
+    expect((await run(leaf, START / 1000 - 1, "--json", "--started-at", String(START))).out).toContain('"timing":"checked"');
+  });
   it("a results document cannot show a registration: usage error, not a mismatch", async () => {
     expect(await check("cupreg", [await cupRegLeaf(rules)], doc, START / 1000 - 1)).toMatchObject({ code: 2 });
   });

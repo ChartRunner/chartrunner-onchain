@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { cupFieldLeavesFromStandings, cupFieldTimingProblem, cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
+import { cupFieldLeafProblem, cupFieldLeavesFromStandings, cupFieldTimingProblem, cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
 import { cupLeavesFromStandings, type CupStandingInput } from "./leaves.ts";
 import { anchorStanding, checkEquivocation, DEFAULT_MAX_SIGNATURES, type AnchorStanding, type EquivocationResult } from "./equivocation.ts";
 import { fetchMemo, type SignatureCheck } from "./rpc.ts";
@@ -282,19 +282,30 @@ export async function main(
 
   const expect = { ...(args.kind ? { kind: args.kind as AnchorKind } : {}), ...(args.id ? { id: args.id } : {}) };
   const result = await verifyAgainstMemo({ ...loaded, memoText: memoText!, expect } as Parameters<typeof verifyAgainstMemo>[0]);
+  // What a check of the time came to, for the two kinds that need one. "not_checked" is in --json too, never only a warning.
+  const timing = (t: Timing, warning?: string) => {
+    if (warning) io.err(`WARNING   ${warning}`);
+    if (result.ok) Object.assign(result, { timing: t });
+  };
   if (result.ok && result.memo.kind === "cupreg") {
     const startedAt = args["started-at"] === undefined ? undefined : Number(args["started-at"]);
     const bad = registrationProblem(loaded, result.memo.id, chain ? { blockTime, startedAt } : null);
     if (bad) return report(io, args.json, bad, chain);
-    if (!chain) io.err("WARNING   registration time NOT checked: it needs --sig (the memo text carries no time)");
-    else if (startedAt === undefined) chain.warnings.push("compared with the planned start only. If the host started the cup earlier, add --started-at (startsAt in the cup's results)");
+    if (!chain) timing("not_checked", "registration time NOT checked: it needs --sig (the memo text carries no time)");
+    else if (startedAt !== undefined) timing("checked");
+    else timing("planned_start_only", "compared with the planned start only. If the host started the cup earlier, add --started-at (startsAt in the cup's results)");
   }
   if (result.ok && result.memo.kind === "cupfield") {
+    const id = result.memo.id;
+    const leaves = "rows" in loaded ? loaded.rows : [JSON.parse(loaded.leaf) as LeafEntry];
+    const schema = leaves.map((l) => cupFieldLeafProblem(l, id)).find((p) => p !== null);
+    if (schema) return report(io, args.json, { ok: false, reason: "leaf_schema", message: `The root matches, but an entry is not a valid cup field entry: ${schema}` }, chain);
     const cup = "rows" in loaded ? loaded.cup : undefined;
     const known = typeof cup?.startsAt === "number" && typeof cup.endsAt === "number";
     const late = chain && known ? cupFieldTimingProblem(blockTime, cup.startsAt as number, cup.endsAt as number) : null;
     if (late) return report(io, args.json, { ok: false, reason: blockTime === null ? "field_time_unknown" : "field_late", message: `The root matches, but the field does not count: ${late}` }, chain);
-    if (!chain || !known) io.err("WARNING   field time NOT checked: it needs --sig and the cup's results document (its start and end)");
+    if (chain && known) timing("checked");
+    else timing("not_checked", "field time NOT checked: it needs --sig and the cup's results document (its start and end)");
   }
   if (!result.ok || !args.checkEquivocation || !chain) return report(io, args.json, result, chain);
 
@@ -337,6 +348,8 @@ function registrationProblem(loaded: Loaded, id: string, read: { blockTime: numb
   if (!late) return null;
   return { ok: false, reason: read.blockTime === null ? "registration_time_unknown" : "registration_late", message: `The root matches, but the registration does not count: ${late}` };
 }
+
+type Timing = "checked" | "planned_start_only" | "not_checked";
 
 interface Chain {
   feePayer: string | null;

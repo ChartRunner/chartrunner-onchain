@@ -195,7 +195,7 @@ verdict either way. An outage is never a pass.
 | `2` | `rpc_url_invalid`, `signature_invalid` | the URL or transaction signature you gave is malformed |
 | `2` | `rpc_unreachable`, `rpc_error`, `tx_not_found`, `meta_missing`, `signature_mismatch`, `tx_undecodable` | the RPC could not give a usable answer (outage, pruned history, a different transaction than asked for, bytes that do not decode); nothing proves the anchor right or wrong |
 | `2` | `signature_unverified` | `--verify-signature` was requested, but this runtime has no Ed25519, so it was not performed |
-| `1` | `leaf_schema`, `registration_late`, `field_late` | a cup registration or field that does not count: not a valid entry, or written at the wrong time (SPEC 7.6, 7.7) |
+| `1` | `leaf_schema`, `registration_late`, `field_late` | a cup registration or field that does not count: not a valid entry, or written at the wrong time (SPEC 7.6, 7.7). A pass carries `timing` in `--json`: `checked`, `planned_start_only` or `not_checked` |
 | `2` | `registration_time_unknown`, `field_time_unknown` | the RPC gave no block time, so the timing was not checked |
 | `2` | `equivocation_unchecked` | the root matched, but the equivocation scan could not complete or did not find this transaction: uniqueness was not checked |
 

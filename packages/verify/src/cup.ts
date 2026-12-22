@@ -101,6 +101,7 @@ export function cupRegLeafProblem(leaf: unknown, cupId?: string): string | null 
  */
 export async function cupRegLeaf(r: CupRules): Promise<LeafEntry> {
   if (r.markets.some((m) => m.includes(","))) throw new Error("invalid cupreg leaf: a market symbol must not contain a comma");
+  if (r.prize.kind === "host" && r.prize.text === "") throw new Error('invalid cupreg leaf: an empty prize text is no prize: use kind "none"');
   const leaf: LeafEntry = {
     v: 1,
     k: "cupreg",

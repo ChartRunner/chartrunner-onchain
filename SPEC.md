@@ -531,7 +531,7 @@ this one leaf, so its root is the leaf hash and its count is `1`.
 | `k`     | `"cupreg"` |
 | `id`    | the cup id, equal to the memo `id` and to the `id` of the cup's `cup` anchor |
 | `mk`    | the market symbols in the cup's order, joined by `,` (a symbol contains no comma and no whitespace) |
-| `bal`   | starting balance of every player, a decimal string with exactly 6 decimals |
+| `bal`   | starting balance of every player, a non-negative decimal string with exactly 6 decimals, no sign and no leading zeros (`0.500000`, `10000.000000`) |
 | `dur`   | planned length in seconds (integer) |
 | `lev`   | maximum leverage (integer) |
 | `max`   | maximum number of players (integer) |
@@ -550,9 +550,12 @@ this one leaf, so its root is the leaf hash and its count is `1`.
 
 ```
 ph = hex SHA-256( UTF-8( "chartrunner:prize:" + prize text ) )
-prize text = the host's text verbatim                                            for "host"
+prize text = the host's text verbatim, never empty (no text is "none")            for "host"
 prize text = canonical text (section 3) of {name, url, pays, category}, strings   for "sponsor"
 ```
+
+**Validity.** A root that matches is not enough: a verifier MUST reject a `cupreg` anchor whose leaf breaks a rule in this
+section, or whose `id` is not the memo's. Reference: `cupRegLeafProblem`.
 
 **Timing.** A registration counts only if it was written before the start: the transaction's block time (unix seconds,
 times 1000) MUST be less than `start`, and, when the cup's actual start is known (the results document's start), less
@@ -575,6 +578,8 @@ holds or paid it.
 
 One leaf per player who held a place in the cup when it started, written once no place can be taken any more. Exactly these five keys: `v` is `1`, `k` the kind, `id` the cup id, `u` and `h` the pseudonyms of 7.2.
 
+A verifier MUST reject a `cupfield` anchor when a leaf it holds breaks these rules. Reference: `cupFieldLeafProblem`.
+
 **Timing.** A field counts only if it was written while the cup ran: the transaction's block time (unix seconds, times
 1000) MUST be at or after the cup's start and less than its end, both from the results document. A field written later
 could have been built to fit the results. A verifier that cannot read the block time, or does not know the start and
@@ -582,7 +587,8 @@ the end, MUST report the timing as not checked, never as passed. Reference: `cup
 
 Every player of the field has a standing in the frozen results, disqualified ones included. The one exception is an
 account that was deleted, or combined with another one, while the cup ran: its field leaf then has no matching
-standing. A difference is therefore a question to the operator, not proof of tampering. A holder of the full
+standing. (Two accounts combined while the cup ran leave two different `u` under one `h`, which anyone can see.) A
+difference is therefore a question to the operator, not proof of tampering. A holder of the full
 standings can rebuild the field root from their `userId` and `name` (`cupFieldLeavesFromStandings`) and compare: a
 player added or left out between the start and the results gives a different root. A verifier that holds only `cup`
 leaves can do the same with their `u` and `h`.
@@ -707,7 +713,7 @@ memo is never a `chartrunner:v1` anchor: `parseMemo` rejects it, and `verifyAgai
 | ------- | --------------------- |
 | canonical JSON, leaf/node hashing, tree, proofs, memo grammar | `merkle.ts` |
 | pseudonyms, board, Daily Run, Daily Race, cup and battle leaf schemas, ranking | `leaves.ts` |
-| cup registration and field leaves, registration timing (7.6, 7.7) | `cup.ts` |
+| cup registration and field leaves, their timing (7.6, 7.7) | `cup.ts` |
 | offline verification and failure reasons | `verify.ts` |
 | reading an anchor transaction over JSON-RPC, the rules in 2.4 | `rpc.ts` |
 | wire-transaction decoding and local Ed25519 signature check (2.4 rule 10) | `sigcheck.ts` |

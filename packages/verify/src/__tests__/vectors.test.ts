@@ -277,7 +277,7 @@ describe("cup registration leaf (SPEC 7.6)", () => {
   });
   it("refuses values outside the schema", async () => {
     const r = V.cupReg[0]!.rules;
-    for (const c of [{ markets: ["A,B"] }, { markets: [] }, { startBalance: "10000" }, { durationS: 0 }, { maxLeverage: 1.5 }, { startsAt: 0 }, { finalSize: 4 }, { stage: "qualifier" as const }, { stage: "final" as const }, { qualifierId: "q" }, { termsSha256: "x" }, { geoBlock: ["de"] }])
+    for (const c of [{ markets: ["A,B"] }, { markets: [] }, { startBalance: "10000" }, { durationS: 0 }, { maxLeverage: 1.5 }, { startsAt: 0 }, { finalSize: 4 }, { stage: "qualifier" as const }, { stage: "final" as const }, { qualifierId: "q" }, { startBalance: "-1.000000" }, { startBalance: "01.000000" }, { prize: { kind: "host" as const, text: "" } }, { termsSha256: "x" }, { geoBlock: ["de"] }])
       await expect(cupRegLeaf({ ...r, ...c }), JSON.stringify(c)).rejects.toThrow(/invalid cupreg leaf/);
     const leaf = V.cupReg[3]!.leaf;
     expect(cupRegLeafProblem({ ...leaf, geo: "US,DE" })).toMatch(/sorted/);
