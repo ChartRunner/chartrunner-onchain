@@ -4,14 +4,14 @@
 // Adding a kind is a deliberate, versioned change (SPEC.md section 9). Never remove or redefine a kind.
 
 /** Kinds written by the ChartRunner operator key: the fee payer is the published operator address. */
-export const OPERATOR_KINDS = ["freeplay", "daily", "cup", "xp", "dailyrun", "dailyrace", "battle", "cupreg", "cupfield"] as const;
+export const OPERATOR_KINDS = ["freeplay", "daily", "cup", "xp", "dailyrun", "dailyrace", "battle", "cupreg", "cupfield", "cuppay"] as const;
 /** Kinds signed by the user's own wallet (the wallet is among the transaction's signers). Planned, not produced yet. */
 export const USER_KINDS = ["map", "strategy", "bot", "backtest"] as const;
 /**
  * Every kind the memo grammar accepts, in the order the kinds were registered. Append-only, like the `kinds` list of
  * test-vectors/v1.json: a new kind goes at the end, whatever its signer model.
  */
-export const ANCHOR_KINDS = ["freeplay", "daily", "cup", "xp", "map", "strategy", "bot", "backtest", "dailyrun", "dailyrace", "battle", "cupreg", "cupfield"] as const;
+export const ANCHOR_KINDS = ["freeplay", "daily", "cup", "xp", "map", "strategy", "bot", "backtest", "dailyrun", "dailyrace", "battle", "cupreg", "cupfield", "cuppay"] as const;
 
 export type OperatorKind = (typeof OPERATOR_KINDS)[number];
 export type UserKind = (typeof USER_KINDS)[number];
@@ -48,6 +48,7 @@ export const KINDS: Readonly<Record<AnchorKind, Readonly<KindInfo>>> = Object.fr
   cup: { kind: "cup", signer: "operator", status: "active", id: "cup id", leaf: "cup leaf (SPEC 7.2)", count: "any" },
   cupreg: { kind: "cupreg", signer: "operator", status: "active", id: "cup id", leaf: "cup registration leaf (SPEC 7.6)", count: "one" },
   cupfield: { kind: "cupfield", signer: "operator", status: "active", id: "cup id", leaf: "cup field leaf (SPEC 7.7)", count: "any" },
+  cuppay: { kind: "cuppay", signer: "operator", status: "active", id: "cup id", leaf: "cup payment leaf (SPEC 7.8)", count: "any" },
   xp: { kind: "xp", signer: "operator", status: "reserved", id: "not defined yet", leaf: "not defined yet", count: "any" },
   map: { kind: "map", signer: "user", status: "planned", id: "opaque entity id", leaf: "single entity leaf, schema not defined yet", count: "one" },
   strategy: { kind: "strategy", signer: "user", status: "planned", id: "opaque entity id", leaf: "single entity leaf, schema not defined yet", count: "one" },

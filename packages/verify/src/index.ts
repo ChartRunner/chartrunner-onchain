@@ -4,6 +4,7 @@ export * from "./leaves.ts";
 export * from "./cup.ts";
 export * from "./verify.ts";
 export * from "./rpc.ts";
+export * from "./payments.ts";
 export * from "./equivocation.ts";
 export * from "./legacy.ts";
 export * from "./sigcheck.ts";

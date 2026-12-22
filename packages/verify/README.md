@@ -41,7 +41,7 @@ chartrunner:v1:<kind>:<id>:<root>:<count>
 
 | field   | rule                                                              |
 | ------- | ----------------------------------------------------------------- |
-| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`, `cupreg` (count must be 1), `cupfield`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
+| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`, `cupreg` (count must be 1), `cupfield`, `cuppay`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
 | `id`    | 1-64 characters from `A-Z a-z 0-9 . _ -` (cup id, date, ...); for `battle`, the 4-hour UTC window `YYYY-MM-DDTHH` on a real date, `HH` one of `00 04 08 12 16 20` |
 | `root`  | 64 lowercase hex characters                                       |
 | `count` | number of rows, decimal, 1 to 999999999, no leading zeros; at most 10000 for `battle` |
@@ -88,6 +88,10 @@ A cup registration (`cupRegLeaf`, kind `cupreg`) is one row with the cup's rules
 whether a registration was written before the start, with the `blockTime` that `fetchMemo` returns;
 `cupFieldLeavesFromStandings` rebuilds the field from a results document, and `cupFieldTimingProblem` says whether it was
 written while the cup ran. See SPEC.md sections 7.6 and 7.7.
+
+A cup payment (`cupPayLeaf`, kind `cuppay`) is `{v:1, k:"cuppay", id, rank, u, h, mint, amt, to, sig}` per prize that was
+paid. The root alone does not show that the money arrived: `checkCupPayments(leaves, { rpcUrl })` reads each paying
+transaction from the chain and compares what the wallet received. See SPEC.md section 7.8.
 
 ## Install
 

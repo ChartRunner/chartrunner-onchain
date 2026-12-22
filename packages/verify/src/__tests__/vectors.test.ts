@@ -8,6 +8,9 @@ import {
   cupFieldLeafProblem,
   cupFieldLeavesFromStandings,
   cupFieldTimingProblem,
+  cupPayLeaf,
+  cupPayLeafProblem,
+  cupPayLeavesProblem,
   cupRegLeaf,
   cupRegLeafProblem,
   cupRegTimingProblem,
@@ -34,6 +37,7 @@ import {
   userHash,
   verifyAgainstMemo,
   verifyProof,
+  type CupPayment,
   type ProofStep,
   type ResultsRow,
 } from "../index.ts";
@@ -44,7 +48,7 @@ import {
 
 const VECTORS_URL = new URL("../../../../test-vectors/v1.json", import.meta.url);
 /** sha256 of test-vectors/v1.json. The app pins the same value: update both together, and only to APPEND vectors. */
-const VECTORS_SHA256 = "d636c8f84563d03642435445442ed25e37df22de1bae90a1db3b743caf6b16e5";
+const VECTORS_SHA256 = "249acb71f730ea35b5cbef649cdf8f965069d72fd228322f2e528649a1671947";
 
 const raw = readFileSync(VECTORS_URL);
 const V = JSON.parse(raw.toString("utf8")) as Vectors;
@@ -80,6 +84,7 @@ interface Vectors {
   cupRegTiming: { start: number; cases: { name: string; blockTime: number | null; actualStart: number | null; counts: boolean }[] };
   cupFieldTiming: { start: number; end: number; cases: { name: string; blockTime: number | null; counts: boolean }[] };
   cupField: { cupId: string; players: { userId: string; name: string }[]; leaves: unknown[]; root: string; count: number; memo: string };
+  cupPay: { kind: "cuppay"; cupId: string; payments: CupPayment[]; leaves: ResultsRow[]; root: string; count: number; memo: string };
   battle: {
     kind: "battle";
     window: string;
@@ -318,5 +323,28 @@ describe("cup field leaf (SPEC 7.7)", () => {
     expect(cupFieldLeafProblem({ ...l, u: "x" })).toMatch(/u must/);
     expect(cupFieldLeafProblem({ ...l, k: "cup" })).toMatch(/cupfield/);
     expect(cupFieldLeafProblem(l, "another-cup")).toMatch(/id/);
+  });
+});
+
+describe("cup payment leaf (SPEC 7.8)", () => {
+  const d = V.cupPay;
+  it("rebuilds the leaves and the root from the payments", async () => {
+    const leaves = await Promise.all(d.payments.map((p) => cupPayLeaf(d.cupId, p)));
+    expect(leaves).toEqual(d.leaves);
+    expect(cupPayLeavesProblem(leaves, d.cupId)).toBeNull();
+    expect(await merkleRoot(leaves)).toEqual({ root: d.root, count: d.count });
+    expect(formatMemo({ kind: "cuppay", id: d.cupId, root: d.root, count: d.count })).toBe(d.memo);
+  });
+  it("refuses a leaf outside the schema", () => {
+    const l = d.leaves[0] as Record<string, unknown>;
+    for (const amt of ["0", "05", "-1", "1.5", 5, "18446744073709551616"]) expect(cupPayLeafProblem({ ...l, amt }), String(amt)).toMatch(/amt/);
+    expect(cupPayLeafProblem({ ...l, to: "0OIl" })).toMatch(/to must/);
+    expect(cupPayLeafProblem({ ...l, sig: "x" })).toMatch(/sig must/);
+    expect(cupPayLeafProblem({ ...l, rank: 0 })).toMatch(/rank/);
+    expect(cupPayLeafProblem({ ...l, extra: 1 })).toMatch(/exactly the keys/);
+    expect(cupPayLeafProblem(l, "another-cup")).toMatch(/id/);
+  });
+  it("counts one transfer once, also under another player's name", () => {
+    expect(cupPayLeavesProblem([d.leaves[0], { ...d.leaves[1], to: d.leaves[0]!.to }])).toMatch(/listed twice/);
   });
 });
