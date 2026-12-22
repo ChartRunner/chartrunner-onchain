@@ -88,6 +88,7 @@ Signer models:
 | `battle`   | operator | `YYYY-MM-DDTHH` (UTC 4-hour window, `HH` in `00 04 08 12 16 20`) | battle leaf (7.5): one per final standing of every battle frozen in that window | any, at most 10000 | active |
 | `cupreg`   | operator | the cup id          | cup registration leaf (7.6): the cup's rules, written before it starts | 1    | active |
 | `cupfield` | operator | the cup id          | cup field leaf (7.7): one per player in the cup when it started      | any   | active |
+| `cuppay`   | operator | the cup id          | cup payment leaf (7.8): one per prize that was paid                  | any   | active |
 | `xp`       | operator | not defined yet     | XP ledger daily totals, schema not defined yet                       | any   | reserved |
 | `map`      | user     | opaque entity id    | one entity leaf, schema not defined yet                              | 1     | planned |
 | `strategy` | user     | opaque entity id    | one entity leaf, schema not defined yet                              | 1     | planned |
@@ -101,8 +102,8 @@ a leaf-plus-proof that the caller already holds.
 
 A day board is anchored only after its UTC day has ended. A cup is anchored after its results are frozen.
 
-A cup can have up to three anchors under the same `id`, one per kind: `cupreg` before it starts, `cupfield` once it has
-started, `cup` after its results are frozen. Each stands on its own. A cup without a `cupreg` was not registered; that
+A cup can have up to four anchors under the same `id`, one per kind: `cupreg` before it starts, `cupfield` once it has
+started, `cup` after its results are frozen, `cuppay` once its prizes are paid. Each stands on its own. A cup without a `cupreg` was not registered; that
 says nothing against its result, but its rules are then not on chain. A `cupreg` written at or after the start does
 not count as a registration (7.6).
 
@@ -593,7 +594,50 @@ standings can rebuild the field root from their `userId` and `name` (`cupFieldLe
 player added or left out between the start and the results gives a different root. A verifier that holds only `cup`
 leaves can do the same with their `u` and `h`.
 
-### 7.8 All leaf schemas
+### 7.8 Cup payment leaf (`cuppay`)
+
+```json
+{"amt":"500000000","h":"<hex>","id":"<cup id>","k":"cuppay","mint":"<address>","rank":1,"salt":"<hex>","sig":"<signature>","to":"<address>","u":"<hex>","v":1}
+```
+
+One leaf per prize that was paid. Exactly these eleven keys:
+
+| key    | value |
+| ------ | ----- |
+| `v`    | `1` |
+| `k`    | `"cuppay"` |
+| `id`   | the cup id, equal to the memo `id` |
+| `rank` | the player's rank in the frozen results (integer, 1 or more) |
+| `u`, `h` | the pseudonyms of 7.2 |
+| `mint` | the token's mint address, base58 |
+| `amt`  | the amount in the token's smallest unit: a decimal string of digits, no sign, no leading zeros, `1` to `18446744073709551615` |
+| `to`   | the wallet that received it, base58: the owner, not its token account |
+| `sig`  | the paying transaction's signature, base58 |
+| `salt` | 32 random bytes as 64 lowercase hex, new for every payment |
+
+A transfer counts once: a verifier MUST reject an anchor when two leaves it holds have the same `sig`, `to` and `mint`,
+or when a leaf breaks these rules. References: `cupPayLeafProblem`, `cupPayLeavesProblem`.
+
+**The payment itself.** The root shows only what the operator wrote down. The money is in the paying transaction, on
+the same cluster as the anchor. A verifier that says a prize was paid MUST have read it, and all of this must hold:
+
+- the transaction is finalized and succeeded;
+- the token accounts owned by `to` hold exactly `amt` more of `mint` after it than before (their sum over
+  `postTokenBalances` minus their sum over `preTokenBalances`);
+- its block time is not later than the anchor's and, when the cup's end is known, not earlier than that.
+
+A verifier that cannot read the transaction MUST report the payment as not checked, never as paid. Reference:
+`checkCupPayments`.
+
+**Once.** By 2.5 only the first finalized `cuppay` anchor of a cup counts, so it is written once, after the last
+payment. A cup without one says nothing about its prizes: they may be unpaid, or paid and not recorded.
+
+**Privacy.** A leaf links a player's name to a wallet. Who publishes leaves of this kind MUST have the player's consent;
+otherwise a leaf and its proof go only to the player and to whoever paid. The `salt` keeps the hash from giving the link away:
+names, ranks and transfers are public, so without it anybody could hash every combination and compare with the root, or with a
+sibling in a proof. The issuer MUST take it from a cryptographic random source and MUST NOT publish it apart from the leaf.
+
+### 7.9 All leaf schemas
 
 Because every leaf schema in this section includes its kind and id (`k` and `d`, or `k` and `id`), a leaf from one
 snapshot does not hash the same as a leaf from another.
@@ -613,6 +657,8 @@ It proves:
 It does not prove:
 
 - **That a prize exists.** A `cupreg` anchor commits to the declared prize (7.6), not to money held or paid.
+- **Who paid a prize, or that every prize was paid.** A `cuppay` leaf (7.8) leads to a transfer that anyone can read. It
+  does not show whose wallet the receiving address is, on whose behalf the money was sent, or that the list is complete.
 - **That a cup ran under its registered rules.** The root of a `cupreg` anchor says nothing about the results. Compare
   its leaf with the rules in the results document yourself.
 - **Fair play or fair fills.** The anchor proves the published standings were not changed after anchoring. It does not
@@ -672,6 +718,7 @@ It does not prove:
 | 2026-12-02 | operator key rotation made safe (2.6): each retired operator address gets a last slot, and a memo it pays for after that slot is not an operator anchor; 2.4 rule 6 and the 2.5 scan apply it. No hash, memo, leaf, kind or vector changed; anchors so far all lie within the current operator's term |
 | 2026-12-02 | mainnet operator rotated (2.6): `68tW…mVhy` retired with last slot 476515136 (its last anchor is in slot 473562668), `HXsZ…2FdL` current. Verify with `--signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy@476515136 --signer HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL`. No anchor, hash or vector changed |
 | 2026-12-22 | `cupreg` and `cupfield` added: operator kinds, id the cup id, leaves 7.6 (one leaf, count 1) and 7.7 (the former 7.6 is now 7.8). Vectors appended (`cupReg`, `cupRegTiming`, `cupField`, `cupFieldTiming`, two valid and three invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes. No anchor of either kind has been posted yet |
+| 2026-12-22 | `cuppay` added: operator kind, id the cup id, count the number of payments, leaf 7.8 (the former 7.8 is now 7.9). Vectors appended (`cupPay`, one valid and two invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes. No anchor of this kind has been posted yet |
 
 ## 10. Legacy: the `cr1:` memo format
 

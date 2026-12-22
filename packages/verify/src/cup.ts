@@ -1,8 +1,9 @@
 import { BATTLE_EQUITY_RE, handleHash, userHash, type CupStandingInput } from "./leaves.ts";
 import { canonicalJson, isHash, sha256Hex, type LeafEntry } from "./merkle.ts";
 
-// A Trading Cup's other two anchors (SPEC.md 7.6 and 7.7): its rules, registered before it starts (`cupreg`), and who
-// was in it when it started (`cupfield`). The result itself is the `cup` anchor (SPEC.md 7.2). Same cup id in all three.
+// A Trading Cup's other anchors (SPEC.md 7.6 to 7.8): its rules, registered before it starts (`cupreg`), who was in it
+// when it started (`cupfield`), and the prizes that were paid (`cuppay`). The result itself is the `cup` anchor
+// (SPEC.md 7.2). Same cup id in all of them.
 
 export interface CupSponsorInput {
   name: string;
@@ -54,6 +55,7 @@ export async function prizeHash(prize: CupRules["prize"]): Promise<string | null
 
 const REG_KEYS = ["bal", "bdg", "copy", "dur", "entry", "fin", "geo", "id", "k", "lev", "max", "mk", "mode", "ph", "pk", "qual", "stage", "start", "terms", "v"] as const;
 const FIELD_KEYS = ["h", "id", "k", "u", "v"] as const;
+const PAY_KEYS = ["amt", "h", "id", "k", "mint", "rank", "salt", "sig", "to", "u", "v"] as const;
 const posInt = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1;
 
 /** Null when `leaf` is a flat object with exactly `keys` (sorted), else the reason. */
@@ -181,3 +183,71 @@ export async function cupFieldLeaf(cupId: string, player: { userId: string; name
  */
 export const cupFieldLeavesFromStandings = (cupId: string, standings: readonly Pick<CupStandingInput, "userId" | "name">[]): Promise<LeafEntry[]> =>
   Promise.all(standings.map((s) => cupFieldLeaf(cupId, s)));
+
+/** One prize that was paid: a token transfer that is already on the chain. */
+export interface CupPayment {
+  userId: string;
+  name: string;
+  /** The player's rank in the frozen results. */
+  rank: number;
+  /** Mint address of the token that was paid. */
+  mint: string;
+  /** Amount in the token's smallest unit, as a decimal string ("500000000" is 500 of a token with 6 decimals). */
+  amount: string;
+  /** The wallet that received it: the owner, not its token account. */
+  to: string;
+  /** Signature of the paying transaction. */
+  signature: string;
+  /**
+   * 32 random bytes as 64 lowercase hex, new for every payment and shown only with the leaf. Everything else in it can be
+   * guessed from public data, so without this anybody could test names against wallets.
+   */
+  salt: string;
+}
+
+const ADDRESS_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const SIGNATURE_RE = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/;
+const MAX_U64 = 18_446_744_073_709_551_615n;
+
+/** Why a value is not a valid payment leaf (SPEC 7.8), or null when it is. Pass `cupId` to pin the cup. */
+export function cupPayLeafProblem(leaf: unknown, cupId?: string): string | null {
+  const shape = shapeProblem(leaf, "cuppay", PAY_KEYS);
+  if (shape) return shape;
+  const o = leaf as Record<string, unknown>;
+  if (o.v !== 1) return "v must be 1";
+  if (o.k !== "cuppay") return 'k must be "cuppay"';
+  if (typeof o.id !== "string" || o.id === "") return "id must be the cup id";
+  if (cupId !== undefined && o.id !== cupId) return `id must be the anchor's cup ${cupId}`;
+  if (!posInt(o.rank)) return "rank must be an integer, 1 or more";
+  if (!isHash(o.u)) return "u must be 64 lowercase hex";
+  if (!isHash(o.h)) return "h must be 64 lowercase hex";
+  if (!isHash(o.salt)) return "salt must be 64 lowercase hex";
+  if (typeof o.mint !== "string" || !ADDRESS_RE.test(o.mint)) return "mint must be a base58 address";
+  if (typeof o.amt !== "string" || !/^[1-9][0-9]{0,19}$/.test(o.amt) || BigInt(o.amt) > MAX_U64) return "amt must be a positive whole number of the token's smallest unit, as a string";
+  if (typeof o.to !== "string" || !ADDRESS_RE.test(o.to)) return "to must be a base58 address";
+  if (typeof o.sig !== "string" || !SIGNATURE_RE.test(o.sig)) return "sig must be a base58 transaction signature";
+  return null;
+}
+
+/** Why a set of payment leaves is not valid (SPEC 7.8): a leaf breaks the schema, or one transfer is counted twice. */
+export function cupPayLeavesProblem(leaves: readonly unknown[], cupId?: string): string | null {
+  const seen = new Set<string>();
+  for (const leaf of leaves) {
+    const problem = cupPayLeafProblem(leaf, cupId);
+    if (problem) return problem;
+    const o = leaf as LeafEntry;
+    const transfer = `${o.sig} ${o.to} ${o.mint}`;
+    if (seen.has(transfer)) return `the transfer ${String(o.sig)} to ${String(o.to)} is listed twice`;
+    seen.add(transfer);
+  }
+  return null;
+}
+
+/** One payment leaf (format v1, kind "cuppay"). Throws when an input is outside SPEC 7.8. */
+export async function cupPayLeaf(cupId: string, p: CupPayment): Promise<LeafEntry> {
+  if (p.userId === "") throw new Error("invalid cuppay leaf: userId must not be empty");
+  const leaf: LeafEntry = { v: 1, k: "cuppay", id: cupId, rank: p.rank, u: await userHash(p.userId), h: await handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature, salt: p.salt };
+  const problem = cupPayLeafProblem(leaf);
+  if (problem) throw new Error(`invalid cuppay leaf: ${problem}`);
+  return leaf;
+}

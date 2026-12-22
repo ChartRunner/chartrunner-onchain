@@ -76,6 +76,7 @@ const KINDS = [
   { kind: "battle", signer: "operator", status: "active", count: "any" },
   { kind: "cupreg", signer: "operator", status: "active", count: "one" },
   { kind: "cupfield", signer: "operator", status: "active", count: "any" },
+  { kind: "cuppay", signer: "operator", status: "active", count: "any" },
 ];
 
 // ---- spec section 5: leaf schemas ----
@@ -99,6 +100,8 @@ const cupRegLeaf = (r) => ({
 });
 // SPEC 7.7
 const cupFieldLeaf = (cupId, s) => ({ v: 1, k: "cupfield", id: cupId, u: userHash(s.userId), h: handleHash(s.name) });
+// SPEC 7.8
+const cupPayLeaf = (cupId, p) => ({ v: 1, k: "cuppay", id: cupId, rank: p.rank, u: userHash(p.userId), h: handleHash(p.name), mint: p.mint, amt: p.amount, to: p.to, sig: p.signature, salt: p.salt });
 
 // ---- inputs (all synthetic) ----
 const canonicalCases = [
@@ -256,6 +259,7 @@ const validMemos = [
   ["chartrunner:v1:battle:2028-02-29T00:" + R + ":1", { kind: "battle", id: "2028-02-29T00", root: R, count: 1 }],
   ["chartrunner:v1:cupreg:cup-2026.10:" + R + ":1", { kind: "cupreg", id: "cup-2026.10", root: R, count: 1 }],
   ["chartrunner:v1:cupfield:cup-2026.10:" + R + ":16", { kind: "cupfield", id: "cup-2026.10", root: R, count: 16 }],
+  ["chartrunner:v1:cuppay:cup-2026.10:" + R + ":3", { kind: "cuppay", id: "cup-2026.10", root: R, count: 3 }],
 ];
 const invalidMemos = [
   ["empty", ""],
@@ -294,6 +298,8 @@ const invalidMemos = [
   ["cup registration with count 2", `chartrunner:v1:cupreg:cup-1:${R}:2`],
   ["mixed-case cup registration kind", `chartrunner:v1:cupReg:cup-1:${R}:1`],
   ["hyphenated cup field kind", `chartrunner:v1:cup-field:cup-1:${R}:3`],
+  ["mixed-case cup payment kind", `chartrunner:v1:cupPay:cup-1:${R}:3`],
+  ["cup payment with count 0", `chartrunner:v1:cuppay:cup-1:${R}:0`],
 ];
 
 // ---- spec section 10: legacy cr1 (read-only) ----
@@ -373,6 +379,16 @@ function build() {
   const raceLeaves = dailyRaceRows.map((r) => dailyRaceLeaf(dailyModesDate, r));
   const battleLeaves = battleStandings.map((s) => battleLeaf(battleWindow, s));
   const fieldLeaves = standings.map((s) => cupFieldLeaf(cupId, s));
+  // Three winners; the first two were paid in one transaction. Mint, wallets, signatures and salts are made up.
+  const payments = standings.slice(0, 3).map(({ userId, name, rank }, i) => ({
+    userId, name, rank,
+    mint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+    amount: ["500000000", "300000000", "18446744073709551615"][i],
+    to: "123456789".repeat(4) + "ABC"[i],
+    signature: (i < 2 ? "2" : "3").repeat(88),
+    salt: "abc"[i].repeat(64),
+  }));
+  const payLeaves = payments.map((p) => cupPayLeaf(cupId, p));
   for (const [name, blockTime, actual, counts] of TIMING) {
     const ok = blockTime !== null && blockTime * 1000 < regBase.startsAt && (actual === null || blockTime * 1000 < actual);
     if (ok !== counts) throw new Error(`timing vector wrong: ${name}`);
@@ -420,6 +436,8 @@ function build() {
     cupRegTiming: { start: regBase.startsAt, cases: TIMING.map(([name, blockTime, actualStart, counts]) => ({ name, blockTime, actualStart, counts })) },
     cupFieldTiming: { start: regBase.startsAt, end: regBase.startsAt + 900000, cases: FIELD_TIMING.map(([name, blockTime, counts]) => ({ name, blockTime, counts })) },
     cupField: { kind: "cupfield", cupId, players: standings.map(({ userId, name }) => ({ userId, name })), leaves: fieldLeaves, ...withProofs(treeVector("cup field of a frozen cup", "cupfield", cupId, fieldLeaves)) },
+    // Appended for the cuppay kind (SPEC 7.8).
+    cupPay: { kind: "cuppay", cupId, payments, leaves: payLeaves, ...withProofs(treeVector("prizes paid for a cup", "cuppay", cupId, payLeaves)) },
   };
 }
 

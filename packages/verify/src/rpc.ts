@@ -152,8 +152,8 @@ export async function fetchMemo(signature: string, opts: FetchMemoOptions): Prom
 
 type TxRead = { ok: true; tx: any } | { ok: false; fail: FetchMemoResult };
 
-/** One getTransaction call with every rule that does not depend on the encoding (2.4 rules 2 to 4). */
-async function getTransaction(doFetch: typeof fetch, url: URL, signature: string, encoding: "jsonParsed" | "base64", commitment: string, timeoutMs: number | undefined): Promise<TxRead> {
+/** One getTransaction call with every rule that does not depend on the encoding (2.4 rules 2 to 4). @internal */
+export async function getTransaction(doFetch: typeof fetch, url: URL, signature: string, encoding: "jsonParsed" | "base64", commitment: string, timeoutMs: number | undefined): Promise<TxRead> {
   let body: any;
   try {
     const res = await doFetch(url.toString(), {

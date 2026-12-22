@@ -1,8 +1,9 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { cupFieldLeafProblem, cupFieldLeavesFromStandings, cupFieldTimingProblem, cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
+import { cupFieldLeafProblem, cupFieldLeavesFromStandings, cupFieldTimingProblem, cupPayLeavesProblem, cupRegLeafProblem, cupRegTimingProblem } from "./cup.ts";
 import { cupLeavesFromStandings, type CupStandingInput } from "./leaves.ts";
 import { anchorStanding, checkEquivocation, DEFAULT_MAX_SIGNATURES, type AnchorStanding, type EquivocationResult } from "./equivocation.ts";
+import { checkCupPayments } from "./payments.ts";
 import { fetchMemo, type SignatureCheck } from "./rpc.ts";
 import { verifyAgainstMemo, type VerifyResult } from "./verify.ts";
 import { parseMemo, type LeafEntry, type ProofStep } from "./merkle.ts";
@@ -55,6 +56,9 @@ export const USAGE = `chartrunner-verify: check a ChartRunner result against its
   A cup field (kind cupfield, SPEC 7.7) can be checked with the cup's results document: it is rebuilt from the
   standings, and must have been written between the cup's start and end (too early or late fails, exit 1).
 
+  Cup payments (kind cuppay, SPEC 7.8): with --rpc every payment is read from the chain too. The wallet must have received
+  exactly the amount in a finalized transaction that is not later than the anchor. Without --rpc a warning says so.
+
   --max-signatures <n> with --check-equivocation: how many operator signatures to read at most, a plain decimal
                        integer >= 1 (default ${DEFAULT_MAX_SIGNATURES})
   --json            print the result as JSON
@@ -84,6 +88,9 @@ const MISMATCH = new Set([
   "leaf_schema",
   "registration_late",
   "field_late",
+  "payment_failed",
+  "payment_amount",
+  "payment_time",
 ]);
 
 /** Exit code for a result: 0 verified, 1 the data does not match the anchor, 2 anything that prevented a verdict. */
@@ -272,11 +279,11 @@ export async function main(
     chain = { feePayer: got.feePayer, slot: got.slot, signatureCheck: got.signatureCheck, warnings: [] };
   }
 
-  // A results document fits two kinds: `cup` (loaded that way) and `cupfield`. It holds no registration.
+  // A results document fits two kinds: `cup` (loaded that way) and `cupfield`. It holds no registration and no payments.
   const memoKind = parseMemo(memoText!)?.kind;
   if ("rows" in loaded && loaded.cup && memoKind === "cupfield") loaded.rows = await cupFieldLeavesFromStandings(loaded.cup.cupId, loaded.cup.standings);
-  if ("rows" in loaded && loaded.cup && memoKind === "cupreg") {
-    io.err("error: this memo is a cup registration. A results document does not contain it: give the registration entry with --rows or --proof.");
+  if ("rows" in loaded && loaded.cup && (memoKind === "cupreg" || memoKind === "cuppay")) {
+    io.err(`error: this memo is a ${memoKind === "cupreg" ? "cup registration" : "list of cup payments"}. A results document does not contain it: give its entries with --rows or --proof.`);
     return 2;
   }
 
@@ -306,6 +313,20 @@ export async function main(
     if (late) return report(io, args.json, { ok: false, reason: blockTime === null ? "field_time_unknown" : "field_late", message: `The root matches, but the field does not count: ${late}` }, chain);
     if (chain && known) timing("checked");
     else timing("not_checked", "field time NOT checked: it needs --sig and the cup's results document (its start and end)");
+  }
+  if (result.ok && result.memo.kind === "cuppay") {
+    const leaves = "rows" in loaded ? loaded.rows : [JSON.parse(loaded.leaf) as LeafEntry];
+    const schema = cupPayLeavesProblem(leaves, result.memo.id);
+    if (schema) return report(io, args.json, { ok: false, reason: "leaf_schema", message: `The root matches, but these are not valid cup payments: ${schema}` }, chain);
+    if (chain && args.rpc) {
+      if (blockTime === null) return report(io, args.json, { ok: false, reason: "payment_unchecked", message: "The root matches, but the RPC reports no block time for the anchor, so the payments were NOT checked." }, chain);
+      const paid = await checkCupPayments(leaves, { rpcUrl: args.rpc, anchorBlockTime: blockTime });
+      if (!paid.ok) return report(io, args.json, { ok: false, reason: paid.reason, message: `The root matches, but a payment does not hold: ${paid.message}` }, chain);
+      Object.assign(result, { payments: "checked" });
+    } else {
+      io.err("WARNING   payments NOT read from the chain: that needs --sig and --rpc");
+      Object.assign(result, { payments: "not_checked" });
+    }
   }
   if (!result.ok || !args.checkEquivocation || !chain) return report(io, args.json, result, chain);
 
