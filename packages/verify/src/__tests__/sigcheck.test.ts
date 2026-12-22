@@ -94,7 +94,7 @@ describe("fetchMemo({ verifySignature })", () => {
     const payer = await keypair();
     const t = await signedTx(payer, ["hello"]);
     const r = await fetchMemo(t.signature, { rpcUrl: "https://rpc.example", fetch: rpc(parsedTx(t.signature, payer.address, ["hello"]), t.base64), verifySignature: true, expectSigner: payer.address });
-    expect(r).toEqual({ ok: true, memo: "hello", feePayer: payer.address, signers: [payer.address], slot: 77, signatureCheck: "verified" });
+    expect(r).toEqual({ ok: true, memo: "hello", feePayer: payer.address, signers: [payer.address], slot: 77, blockTime: null, signatureCheck: "verified" });
   });
   it("an RPC that reports another memo or fee payer than the signed bytes is caught", async () => {
     const payer = await keypair();

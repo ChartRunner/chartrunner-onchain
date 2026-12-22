@@ -74,6 +74,8 @@ const KINDS = [
   { kind: "dailyrun", signer: "operator", status: "active", count: "any" },
   { kind: "dailyrace", signer: "operator", status: "active", count: "any" },
   { kind: "battle", signer: "operator", status: "active", count: "any" },
+  { kind: "cupreg", signer: "operator", status: "active", count: "one" },
+  { kind: "cupfield", signer: "operator", status: "active", count: "any" },
 ];
 
 // ---- spec section 5: leaf schemas ----
@@ -88,6 +90,15 @@ const dailyRunLeaf = (date, r) => ({ v: 1, k: "dailyrun", d: date, rank: r.rank,
 const dailyRaceLeaf = (date, r) => ({ v: 1, k: "dailyrace", d: date, rank: r.rank, u: userHash(r.userId), h: handleHash(r.handle), ft: r.finishTick, dist: r.distance, hc: r.hardcore, r: runHash(r.runId) });
 // SPEC 7.5
 const battleLeaf = (windowId, s) => ({ v: 1, k: "battle", id: windowId, b: s.battleId, rank: s.rank, u: userHash(s.userId), h: handleHash(s.name), eq: s.equity, pct: s.pnlPct, tr: s.trades, out: s.out, fin: s.finished, fh: s.fillsHash });
+
+// SPEC 7.6
+const prizeHash = (p) => (p.kind === "none" ? null : shaHex(`chartrunner:prize:${p.kind === "host" ? p.text : canonical(p.sponsor)}`));
+const cupRegLeaf = (r) => ({
+  v: 1, k: "cupreg", id: r.cupId, mk: r.markets.join(","), bal: r.startBalance, dur: r.durationS, lev: r.maxLeverage, max: r.maxParticipants, start: r.startsAt,
+  entry: r.entry, stage: r.stage, fin: r.finalSize, mode: r.mode, copy: r.copyAllowed, bdg: r.badge, qual: r.qualifierId, terms: r.termsSha256, geo: [...r.geoBlock].sort().join(","), pk: r.prize.kind, ph: prizeHash(r.prize),
+});
+// SPEC 7.7
+const cupFieldLeaf = (cupId, s) => ({ v: 1, k: "cupfield", id: cupId, u: userHash(s.userId), h: handleHash(s.name) });
 
 // ---- inputs (all synthetic) ----
 const canonicalCases = [
@@ -166,6 +177,30 @@ const battleStandings = [
   { battleId: BATTLE_B, rank: 2, userId: "user-0004", name: "Dee", equity: "10000.000000", pnlPct: "0.0000", trades: 0, out: false, finished: false, fillsHash: "2".repeat(64) },
 ];
 
+// Cup registrations: a plain paper cup, a qualifier with a host's prize text, and a cup with terms, countries and a sponsor.
+const regBase = { markets: ["BTCUSDT"], startBalance: "10000.000000", durationS: 900, maxLeverage: 20, maxParticipants: 8, startsAt: 1798000000000, entry: "open", stage: "single", finalSize: null, mode: "paper", copyAllowed: false, termsSha256: null, geoBlock: [], badge: false, qualifierId: null, prize: { kind: "none" } };
+const registrations = [
+  ["plain paper cup", { ...regBase, cupId }],
+  ["qualifier with the host's prize text", { ...regBase, cupId: "cup-vector-2", markets: ["phx:SOL", "ETHUSDT"], entry: "invite", stage: "qualifier", finalSize: 4, copyAllowed: true, prize: { kind: "host", text: "A signed poster 🏆" } }],
+  ["final with a badge", { ...regBase, cupId: "cup-vector-4", entry: "invite", stage: "final", badge: true, qualifierId: "cup-vector-2" }],
+  ["terms, countries and a sponsor", { ...regBase, cupId: "cup-vector-3", termsSha256: "3".repeat(64), geoBlock: ["US", "DE", "GB"], prize: { kind: "sponsor", sponsor: { name: "Acme", url: "https://acme.example", pays: "500 USDC to the top 3", category: "third_party" } } }],
+];
+const TIMING = [
+  ["a second before the planned start", 1797999999, null, true],
+  ["at the planned start", 1798000000, null, false],
+  ["before the planned start but after an earlier actual start", 1797999999, 1797999990000, false],
+  ["block time unknown", null, null, false],
+];
+
+// The field counts from the start (inclusive) to the end (exclusive): start 1798000000000, end 900 s later.
+const FIELD_TIMING = [
+  ["at the start", 1798000000, true],
+  ["a second before the end", 1798000899, true],
+  ["a second before the start", 1797999999, false],
+  ["at the end", 1798000900, false],
+  ["block time unknown", null, false],
+];
+
 // SPEC 7.2.1: the fills hash `fh` of a cup or battle standing. Inputs are numbers as the server stores them; each value
 // is written with toFixed (qty 10 decimals, price/fee/realized/net 8), negative zero without the sign.
 const fixed = (v, d) => {
@@ -219,6 +254,8 @@ const validMemos = [
   ["chartrunner:v1:battle:2026-10-19T04:" + R + ":5", { kind: "battle", id: "2026-10-19T04", root: R, count: 5 }],
   ["chartrunner:v1:battle:2026-10-19T20:" + R + ":10000", { kind: "battle", id: "2026-10-19T20", root: R, count: 10000 }],
   ["chartrunner:v1:battle:2028-02-29T00:" + R + ":1", { kind: "battle", id: "2028-02-29T00", root: R, count: 1 }],
+  ["chartrunner:v1:cupreg:cup-2026.10:" + R + ":1", { kind: "cupreg", id: "cup-2026.10", root: R, count: 1 }],
+  ["chartrunner:v1:cupfield:cup-2026.10:" + R + ":16", { kind: "cupfield", id: "cup-2026.10", root: R, count: 16 }],
 ];
 const invalidMemos = [
   ["empty", ""],
@@ -254,6 +291,9 @@ const invalidMemos = [
   ["uppercase battle kind", `chartrunner:v1:BATTLE:2026-10-19T04:${R}:3`],
   ["mixed-case battle kind", `chartrunner:v1:Battle:2026-10-19T04:${R}:3`],
   ["battle anchor over 10000 leaves", `chartrunner:v1:battle:2026-10-19T04:${R}:10001`],
+  ["cup registration with count 2", `chartrunner:v1:cupreg:cup-1:${R}:2`],
+  ["mixed-case cup registration kind", `chartrunner:v1:cupReg:cup-1:${R}:1`],
+  ["hyphenated cup field kind", `chartrunner:v1:cup-field:cup-1:${R}:3`],
 ];
 
 // ---- spec section 10: legacy cr1 (read-only) ----
@@ -332,6 +372,11 @@ function build() {
   const runLeaves = dailyRunRows.map((r) => dailyRunLeaf(dailyModesDate, r));
   const raceLeaves = dailyRaceRows.map((r) => dailyRaceLeaf(dailyModesDate, r));
   const battleLeaves = battleStandings.map((s) => battleLeaf(battleWindow, s));
+  const fieldLeaves = standings.map((s) => cupFieldLeaf(cupId, s));
+  for (const [name, blockTime, actual, counts] of TIMING) {
+    const ok = blockTime !== null && blockTime * 1000 < regBase.startsAt && (actual === null || blockTime * 1000 < actual);
+    if (ok !== counts) throw new Error(`timing vector wrong: ${name}`);
+  }
   const a = leafHash(canonical({ id: "a", s: 1 }));
   const b = leafHash(canonical({ id: "b", s: 2 }));
 
@@ -370,6 +415,11 @@ function build() {
     battle: { kind: "battle", window: battleWindow, standings: battleStandings, leaves: battleLeaves, ...withProofs(treeVector("battle leaves of one window", "battle", battleWindow, battleLeaves)) },
     // Appended with the written-down `fh` definition (SPEC 7.2.1).
     fillsHash: fillsCases.map(([name, fills]) => ({ name, fills, canonical: fillsText(fills), hash: shaHex(fillsText(fills)) })),
+    // Appended for the cupreg / cupfield kinds (SPEC 7.6, 7.7).
+    cupReg: registrations.map(([name, rules]) => ({ name, rules, leaf: cupRegLeaf(rules), canonical: canonical(cupRegLeaf(rules)), ...pick(treeVector(name, "cupreg", rules.cupId, [cupRegLeaf(rules)])) })),
+    cupRegTiming: { start: regBase.startsAt, cases: TIMING.map(([name, blockTime, actualStart, counts]) => ({ name, blockTime, actualStart, counts })) },
+    cupFieldTiming: { start: regBase.startsAt, end: regBase.startsAt + 900000, cases: FIELD_TIMING.map(([name, blockTime, counts]) => ({ name, blockTime, counts })) },
+    cupField: { kind: "cupfield", cupId, players: standings.map(({ userId, name }) => ({ userId, name })), leaves: fieldLeaves, ...withProofs(treeVector("cup field of a frozen cup", "cupfield", cupId, fieldLeaves)) },
   };
 }
 

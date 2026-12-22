@@ -34,12 +34,12 @@ describe("kinds registry", () => {
     expect(ANCHOR_KINDS.slice(0, 8)).toEqual(["freeplay", "daily", "cup", "xp", "map", "strategy", "bot", "backtest"]);
     expect(new Set(ANCHOR_KINDS).size).toBe(ANCHOR_KINDS.length);
     for (const k of ANCHOR_KINDS) expect(KINDS[k].kind).toBe(k);
-    for (const k of OPERATOR_KINDS) expect(KINDS[k]).toMatchObject({ signer: "operator", count: "any" });
+    for (const k of OPERATOR_KINDS) expect(KINDS[k]).toMatchObject({ signer: "operator", count: k === "cupreg" ? "one" : "any" });
     for (const k of USER_KINDS) expect(KINDS[k]).toMatchObject({ signer: "user", status: "planned", count: "one" });
     expect(KINDS.xp.status).toBe("reserved");
     expect(ANCHOR_KINDS.slice(0, 10)).toEqual(["freeplay", "daily", "cup", "xp", "map", "strategy", "bot", "backtest", "dailyrun", "dailyrace"]);
-    expect(ANCHOR_KINDS.at(-1)).toBe("battle");
-    expect(OPERATOR_KINDS.at(-1)).toBe("battle");
+    expect(ANCHOR_KINDS.slice(10)).toEqual(["battle", "cupreg", "cupfield"]);
+    expect(OPERATOR_KINDS.slice(-3)).toEqual(["battle", "cupreg", "cupfield"]);
     expect(["freeplay", "daily", "cup", "dailyrun", "dailyrace", "battle"].map((k) => kindInfo(k)?.status)).toEqual(["active", "active", "active", "active", "active", "active"]);
     expect(kindInfo("dailyrun")).toMatchObject({ signer: "operator", count: "any", id: "UTC date YYYY-MM-DD" });
     expect(kindInfo("dailyrace")).toMatchObject({ signer: "operator", count: "any", id: "UTC date YYYY-MM-DD" });

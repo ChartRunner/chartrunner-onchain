@@ -41,7 +41,7 @@ chartrunner:v1:<kind>:<id>:<root>:<count>
 
 | field   | rule                                                              |
 | ------- | ----------------------------------------------------------------- |
-| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
+| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`, `cupreg` (count must be 1), `cupfield`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
 | `id`    | 1-64 characters from `A-Z a-z 0-9 . _ -` (cup id, date, ...); for `battle`, the 4-hour UTC window `YYYY-MM-DDTHH` on a real date, `HH` one of `00 04 08 12 16 20` |
 | `root`  | 64 lowercase hex characters                                       |
 | `count` | number of rows, decimal, 1 to 999999999, no leading zeros; at most 10000 for `battle` |
@@ -82,6 +82,12 @@ A battle row (`battleLeaf`, kind `battle`) is `{v:1, k:"battle", id, b, rank, u,
 `eq`, `pct`, `tr` and `fh` as in a cup row (`eq` with exactly 6 decimals, `pct` with exactly 4, `-` when negative),
 `out` knocked out (Last Man Standing) and `fin` reached the target (Profit Race). `battleLeaf` refuses any input outside
 the schema; `battleLeafProblem` / `isBattleLeaf` check a built leaf. See SPEC.md section 7.5.
+
+A cup registration (`cupRegLeaf`, kind `cupreg`) is one row with the cup's rules, and a cup field (`cupFieldLeaf`, kind
+`cupfield`) is `{v:1, k:"cupfield", id, u, h}` per player at the start. `cupRegTimingProblem(leaf, blockTime)` says
+whether a registration was written before the start, with the `blockTime` that `fetchMemo` returns;
+`cupFieldLeavesFromStandings` rebuilds the field from a results document, and `cupFieldTimingProblem` says whether it was
+written while the cup ran. See SPEC.md sections 7.6 and 7.7.
 
 ## Install
 
@@ -189,6 +195,8 @@ verdict either way. An outage is never a pass.
 | `2` | `rpc_url_invalid`, `signature_invalid` | the URL or transaction signature you gave is malformed |
 | `2` | `rpc_unreachable`, `rpc_error`, `tx_not_found`, `meta_missing`, `signature_mismatch`, `tx_undecodable` | the RPC could not give a usable answer (outage, pruned history, a different transaction than asked for, bytes that do not decode); nothing proves the anchor right or wrong |
 | `2` | `signature_unverified` | `--verify-signature` was requested, but this runtime has no Ed25519, so it was not performed |
+| `1` | `leaf_schema`, `registration_late`, `field_late` | a cup registration or field that does not count: not a valid entry, or written at the wrong time (SPEC 7.6, 7.7). A pass carries `timing` in `--json`: `checked`, `planned_start_only` or `not_checked` |
+| `2` | `registration_time_unknown`, `field_time_unknown` | the RPC gave no block time, so the timing was not checked |
 | `2` | `equivocation_unchecked` | the root matched, but the equivocation scan could not complete or did not find this transaction: uniqueness was not checked |
 
 `signature_mismatch` stays `2` while `tx_mismatch` is `1`: the first is an RPC returning some other transaction, which
@@ -218,6 +226,7 @@ has no global `crypto`), or a current browser. Building and testing this reposit
 | `checkTransactionSignatures(base64, memoProgramId)` | decode a wire transaction and verify every Ed25519 signature (low level) |
 | `verifyAgainstSignature({ signature, rpcUrl, rows \| leaf+proof })` | fetch + verify |
 | `cupLeaf`, `boardLeaf`, `dailyRunLeaf`, `dailyRaceLeaf`, `battleLeaf`, `cupLeavesFromStandings`, `userHash`, `handleHash`, `runHash` | build the exact leaves the app anchors |
+| `cupRegLeaf`, `cupRegLeafProblem`, `cupRegTimingProblem`, `prizeHash`, `cupFieldLeaf`, `cupFieldLeafProblem`, `cupFieldLeavesFromStandings`, `cupFieldTimingProblem` | a cup's registration and field (SPEC 7.6, 7.7) |
 | `battleLeafProblem`, `isBattleLeaf`, `isBattleWindowId`, `MAX_BATTLE_LEAVES` | check a battle leaf and a battle window id against SPEC 7.5 and 2.2 |
 | `fillsHash`, `fillsCanonical`, `fillsCommitment`, `CUP_ORDER_TYPES`, `BATTLE_ORDER_TYPES` | the `fh` of a cup or battle standing from its fills (SPEC 7.2.1): canonical fill list in submission order plus final-sweep liquidations, SHA-256 |
 | `rankRows`, `rankRowsBy` | standard competition ranking (ties share a rank) over rows sorted best first: by score, or by any key such as a race's finish tick |

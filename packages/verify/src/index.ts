@@ -1,6 +1,7 @@
 export * from "./kinds.ts";
 export * from "./merkle.ts";
 export * from "./leaves.ts";
+export * from "./cup.ts";
 export * from "./verify.ts";
 export * from "./rpc.ts";
 export * from "./equivocation.ts";
