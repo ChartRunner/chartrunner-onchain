@@ -41,7 +41,7 @@ chartrunner:v1:<kind>:<id>:<root>:<count>
 
 | field   | rule                                                              |
 | ------- | ----------------------------------------------------------------- |
-| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
+| `kind`  | operator kinds `freeplay`, `daily`, `cup`, `xp`, `dailyrun`, `dailyrace`, `battle`, `cupreg` (count must be 1), `cupfield`; planned user kinds `map`, `strategy`, `bot`, `backtest` (count must be 1) |
 | `id`    | 1-64 characters from `A-Z a-z 0-9 . _ -` (cup id, date, ...); for `battle`, the 4-hour UTC window `YYYY-MM-DDTHH` on a real date, `HH` one of `00 04 08 12 16 20` |
 | `root`  | 64 lowercase hex characters                                       |
 | `count` | number of rows, decimal, 1 to 999999999, no leading zeros; at most 10000 for `battle` |
@@ -82,6 +82,11 @@ A battle row (`battleLeaf`, kind `battle`) is `{v:1, k:"battle", id, b, rank, u,
 `eq`, `pct`, `tr` and `fh` as in a cup row (`eq` with exactly 6 decimals, `pct` with exactly 4, `-` when negative),
 `out` knocked out (Last Man Standing) and `fin` reached the target (Profit Race). `battleLeaf` refuses any input outside
 the schema; `battleLeafProblem` / `isBattleLeaf` check a built leaf. See SPEC.md section 7.5.
+
+A cup registration (`cupRegLeaf`, kind `cupreg`) is one row with the cup's rules, and a cup field (`cupFieldLeaf`, kind
+`cupfield`) is `{v:1, k:"cupfield", id, u, h}` per player at the start. `cupRegTimingProblem(leaf, blockTime)` says
+whether a registration was written before the start, with the `blockTime` that `fetchMemo` returns;
+`cupFieldLeavesFromStandings` rebuilds the field from a results document. See SPEC.md sections 7.6 and 7.7.
 
 ## Install
 
@@ -218,6 +223,7 @@ has no global `crypto`), or a current browser. Building and testing this reposit
 | `checkTransactionSignatures(base64, memoProgramId)` | decode a wire transaction and verify every Ed25519 signature (low level) |
 | `verifyAgainstSignature({ signature, rpcUrl, rows \| leaf+proof })` | fetch + verify |
 | `cupLeaf`, `boardLeaf`, `dailyRunLeaf`, `dailyRaceLeaf`, `battleLeaf`, `cupLeavesFromStandings`, `userHash`, `handleHash`, `runHash` | build the exact leaves the app anchors |
+| `cupRegLeaf`, `cupRegLeafProblem`, `cupRegTimingProblem`, `prizeHash`, `cupFieldLeaf`, `cupFieldLeafProblem`, `cupFieldLeavesFromStandings` | a cup's registration and field (SPEC 7.6, 7.7) |
 | `battleLeafProblem`, `isBattleLeaf`, `isBattleWindowId`, `MAX_BATTLE_LEAVES` | check a battle leaf and a battle window id against SPEC 7.5 and 2.2 |
 | `fillsHash`, `fillsCanonical`, `fillsCommitment`, `CUP_ORDER_TYPES`, `BATTLE_ORDER_TYPES` | the `fh` of a cup or battle standing from its fills (SPEC 7.2.1): canonical fill list in submission order plus final-sweep liquidations, SHA-256 |
 | `rankRows`, `rankRowsBy` | standard competition ranking (ties share a rank) over rows sorted best first: by score, or by any key such as a race's finish tick |

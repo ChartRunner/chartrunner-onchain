@@ -40,7 +40,7 @@ string, with no trimming or normalization of any kind:
 ```
 
 and the first group MUST be one of the kinds in the registry (2.2). For a kind whose count rule is "one" (every user
-kind), the count MUST be exactly `1`. For `battle`, the id MUST be a battle window (2.2: `YYYY-MM-DDTHH` on a real
+kind, and `cupreg`), the count MUST be exactly `1`. For `battle`, the id MUST be a battle window (2.2: `YYYY-MM-DDTHH` on a real
 date, `HH` one of `00`, `04`, `08`, `12`, `16`, `20`) and the count MUST NOT exceed `10000`. No other kind has a rule
 beyond the shared grammar, so these rules change the meaning of no memo of an earlier kind.
 
@@ -50,11 +50,11 @@ beyond the shared grammar, so these rules change the meaning of no memo of an ea
 | `kind`  | one of the kinds in the registry (2.2) |
 | `id`    | 1 to 64 characters from `A-Z a-z 0-9 . _ -` (no `:`, no whitespace). An identifier, never a free-text name |
 | `root`  | the Merkle root, 64 lowercase hexadecimal characters (32 bytes) |
-| `count` | the number of leaves, decimal, 1 to 999999999, no sign, no leading zeros; exactly `1` for user kinds |
+| `count` | the number of leaves, decimal, 1 to 999999999, no sign, no leading zeros; exactly `1` for user kinds and `cupreg` |
 
 A parser MUST reject anything else, including: leading or trailing whitespace or newline, an uppercase kind or root,
 a shorter or longer root, a count of `0`, a count with a leading zero, a count of ten or more digits, a count other than
-`1` for a user kind, an empty or over-long id, an id containing `:` or a space, a `battle` id that is not a battle
+`1` for a user kind or a `cupreg`, an empty or over-long id, an id containing `:` or a space, a `battle` id that is not a battle
 window (an hour outside the six, a date that does not exist, a missing or lowercase `T`) or a `battle` count over
 `10000`, extra or missing fields, any version other than `v1`, and any other prefix. The longest valid memo is 164 bytes
 (a 9-character kind such as `dailyrace`, a 64-character id and a 9-digit count); before `dailyrace` was registered it
@@ -86,6 +86,8 @@ Signer models:
 | `dailyrun` | operator | `YYYY-MM-DD` (UTC)  | Daily Run leaf (7.3): best Daily Run per player on that day's chart  | any   | active |
 | `dailyrace`| operator | `YYYY-MM-DD` (UTC)  | Daily Race leaf (7.4): best arrived Daily Race per player that day   | any   | active |
 | `battle`   | operator | `YYYY-MM-DDTHH` (UTC 4-hour window, `HH` in `00 04 08 12 16 20`) | battle leaf (7.5): one per final standing of every battle frozen in that window | any, at most 10000 | active |
+| `cupreg`   | operator | the cup id          | cup registration leaf (7.6): the cup's rules, written before it starts | 1    | active |
+| `cupfield` | operator | the cup id          | cup field leaf (7.7): one per player in the cup when it started      | any   | active |
 | `xp`       | operator | not defined yet     | XP ledger daily totals, schema not defined yet                       | any   | reserved |
 | `map`      | user     | opaque entity id    | one entity leaf, schema not defined yet                              | 1     | planned |
 | `strategy` | user     | opaque entity id    | one entity leaf, schema not defined yet                              | 1     | planned |
@@ -98,6 +100,11 @@ yet; their leaf schema (and, for `xp`, its id) is specified here and frozen befo
 a leaf-plus-proof that the caller already holds.
 
 A day board is anchored only after its UTC day has ended. A cup is anchored after its results are frozen.
+
+A cup can have up to three anchors under the same `id`, one per kind: `cupreg` before it starts, `cupfield` once it has
+started, `cup` after its results are frozen. Each stands on its own. A cup without a `cupreg` was not registered; that
+says nothing against its result, but its rules are then not on chain. A `cupreg` written at or after the start does
+not count as a registration (7.6).
 
 The daily chart has three boards per date. Since the Daily Run and Daily Race modes were introduced, a run on the daily
 chart is played in one mode, `run` or `race`, or, for runs from before the modes, in none. `daily` covers the runs
@@ -509,7 +516,67 @@ Numbers are integers and money and percentages are strings, because the format h
 MUST NOT anchor a leaf outside this table (the reference `battleLeaf` refuses one, `battleLeafProblem` names the first
 violation); a verifier rebuilding a root needs no such check, because any other leaf yields a different root.
 
-### 7.6 All leaf schemas
+### 7.6 Cup registration leaf (`cupreg`)
+
+```json
+{"bal":"10000.000000","copy":false,"dur":900,"entry":"open","fin":null,"geo":"","id":"<cup id>","k":"cupreg","lev":20,"max":8,"mk":"BTCUSDT","mode":"paper","ph":null,"pk":"none","stage":"single","start":1798000000000,"terms":null,"v":1}
+```
+
+The keys above are in canonical order (section 3); a registration leaf has exactly these eighteen keys. The anchor has
+this one leaf, so its root is the leaf hash and its count is `1`.
+
+| key     | value |
+| ------- | ----- |
+| `v`     | `1` |
+| `k`     | `"cupreg"` |
+| `id`    | the cup id, equal to the memo `id` and to the `id` of the cup's `cup` anchor |
+| `mk`    | the market symbols in the cup's order, joined by `,` (a symbol contains no comma and no whitespace) |
+| `bal`   | starting balance of every player, a decimal string with exactly 6 decimals |
+| `dur`   | planned length in seconds (integer) |
+| `lev`   | maximum leverage (integer) |
+| `max`   | maximum number of players (integer) |
+| `start` | the start planned when the cup was registered, integer epoch milliseconds |
+| `entry` | `"open"` or `"invite"` |
+| `stage` | `"single"`, `"qualifier"` or `"final"` |
+| `fin`   | places in the final for a qualifier (integer), else `null` |
+| `mode`  | `"paper"` (simulated trades) or `"real"` |
+| `copy`  | whether copy trading inside the cup is allowed (boolean) |
+| `terms` | hex SHA-256 of the UTF-8 text of the cup's terms, or `null` when it has none |
+| `geo`   | the countries this cup refuses on top of the platform's own list: ISO 3166-1 alpha-2 codes, sorted, each once, joined by `,`; `""` for none |
+| `pk`    | the declared prize: `"none"`, `"host"` (the host's own text) or `"sponsor"` |
+| `ph`    | hash of the declared prize, `null` exactly when `pk` is `"none"` |
+
+```
+ph = hex SHA-256( UTF-8( "chartrunner:prize:" + prize text ) )
+prize text = the host's text verbatim                                            for "host"
+prize text = canonical text (section 3) of {name, url, pays, category}, strings   for "sponsor"
+```
+
+**Timing.** A registration counts only if it was written before the start: the transaction's block time (unix seconds,
+times 1000) MUST be less than `start`, and, when the cup's actual start is known (the results document's start), less
+than that too. A verifier that cannot read the block time MUST report the timing as not checked, never as passed.
+`start` may differ from the actual start, because a host may start a cup earlier or later than planned. The block time
+is reported by the RPC node and is not signed; it is an estimate of the cluster's clock that can be off by some
+seconds. Reference: `cupRegTimingProblem`.
+
+The declared prize is a declaration by the host or the sponsor. Its hash proves what was declared, not that anybody
+holds or paid it.
+
+### 7.7 Cup field leaf (`cupfield`)
+
+```json
+{"h":"<hex>","id":"<cup id>","k":"cupfield","u":"<hex>","v":1}
+```
+
+One leaf per player who held a place in the cup when it started, written after the start, when no place can be taken any
+more. Exactly these five keys: `v` is `1`, `k` the kind, `id` the cup id, `u` and `h` the pseudonyms of 7.2.
+
+Every player of the field has a standing in the frozen results, disqualified ones included. So a holder of the full
+standings can rebuild the field root from their `userId` and `name` (`cupFieldLeavesFromStandings`) and compare: a
+player added or left out between the start and the results gives a different root. A verifier that holds only `cup`
+leaves can do the same with their `u` and `h`.
+
+### 7.8 All leaf schemas
 
 Because every leaf schema in this section includes its kind and id (`k` and `d`, or `k` and `id`), a leaf from one
 snapshot does not hash the same as a leaf from another.
@@ -528,6 +595,7 @@ It proves:
 
 It does not prove:
 
+- **That a prize exists.** A `cupreg` anchor commits to the declared prize (7.6), not to money held or paid.
 - **Fair play or fair fills.** The anchor proves the published standings were not changed after anchoring. It does not
   prove the game server's rules, prices, fills or scoring were correct beyond what the server checked before it
   anchored. A self-consistent but wrong snapshot anchors and verifies like a correct one.
@@ -584,6 +652,7 @@ It does not prove:
 | 2026-11-03 | the fills hash `fh` of cup and battle standings written down (7.2.1): SHA-256 of the canonical fill list in submission order plus the final sweep's liquidations. A clarification of what the app has computed since the first cup anchor; no existing anchor, leaf, schema or vector changed. Vectors appended (`fillsHash`: empty list, three fills, negative zero) |
 | 2026-12-02 | operator key rotation made safe (2.6): each retired operator address gets a last slot, and a memo it pays for after that slot is not an operator anchor; 2.4 rule 6 and the 2.5 scan apply it. No hash, memo, leaf, kind or vector changed; anchors so far all lie within the current operator's term |
 | 2026-12-02 | mainnet operator rotated (2.6): `68tW…mVhy` retired with last slot 476515136 (its last anchor is in slot 473562668), `HXsZ…2FdL` current. Verify with `--signer 68tWAPfHGkfVzNK1D7PxzVrBrDbtiyqmW2wddwqEmVhy@476515136 --signer HXsZqAU3YDNpdBaQ8vcvzENaMSB3iCMGjeaBr9ny2FdL`. No anchor, hash or vector changed |
+| 2026-12-22 | `cupreg` and `cupfield` added: operator kinds, id the cup id, leaves 7.6 (one leaf, count 1) and 7.7 (the former 7.6 is now 7.8). Vectors appended (`cupReg`, `cupRegTiming`, `cupField`, two valid and three invalid memos). No existing vector, hash or kind changed; the longest valid memo stays 164 bytes. No anchor of either kind has been posted yet |
 
 ## 10. Legacy: the `cr1:` memo format
 
@@ -625,6 +694,7 @@ memo is never a `chartrunner:v1` anchor: `parseMemo` rejects it, and `verifyAgai
 | ------- | --------------------- |
 | canonical JSON, leaf/node hashing, tree, proofs, memo grammar | `merkle.ts` |
 | pseudonyms, board, Daily Run, Daily Race, cup and battle leaf schemas, ranking | `leaves.ts` |
+| cup registration and field leaves, registration timing (7.6, 7.7) | `cup.ts` |
 | offline verification and failure reasons | `verify.ts` |
 | reading an anchor transaction over JSON-RPC, the rules in 2.4 | `rpc.ts` |
 | wire-transaction decoding and local Ed25519 signature check (2.4 rule 10) | `sigcheck.ts` |

@@ -44,6 +44,8 @@ export type FetchMemoResult =
       /** Every account that signed the transaction (from the jsonParsed account keys); the fee payer comes first. */
       signers: string[];
       slot: number | null;
+      /** The block's time in unix seconds, as the RPC reports it (not signed), or null when it does not. */
+      blockTime: number | null;
       signatureCheck: SignatureCheck;
     }
   | { ok: false; reason: RpcFailureReason; message: string };
@@ -145,7 +147,7 @@ export async function fetchMemo(signature: string, opts: FetchMemoOptions): Prom
     if (model === "operator" && feePayer !== opts.expectSigner) return bad("signer_mismatch", `The transaction was paid by ${feePayer ?? "unknown"}, not the expected operator address.`);
     if (model === "user" && !signers.includes(opts.expectSigner)) return bad("signer_mismatch", "The expected wallet is not among the signers of this transaction.");
   }
-  return { ok: true, memo, feePayer, signers, slot, signatureCheck };
+  return { ok: true, memo, feePayer, signers, slot, blockTime: typeof tx.blockTime === "number" ? tx.blockTime : null, signatureCheck };
 }
 
 type TxRead = { ok: true; tx: any } | { ok: false; fail: FetchMemoResult };
@@ -197,7 +199,7 @@ function signersOf(keys: unknown[], feePayer: string | null): string[] {
 }
 
 export type VerifyOnChainResult =
-  | (Extract<VerifyResult, { ok: true }> & { feePayer: string | null; signers: string[]; slot: number | null; signature: string; signatureCheck: SignatureCheck })
+  | (Extract<VerifyResult, { ok: true }> & { feePayer: string | null; signers: string[]; slot: number | null; blockTime: number | null; signature: string; signatureCheck: SignatureCheck })
   | { ok: false; reason: VerifyFailureReason | RpcFailureReason; message: string; memo?: Extract<VerifyResult, { ok: true }>["memo"]; computedRoot?: string };
 
 export type VerifyOnChainInput = (Omit<VerifyInput, "memoText"> & { signature: string }) & FetchMemoOptions;
@@ -208,5 +210,5 @@ export async function verifyAgainstSignature(input: VerifyOnChainInput): Promise
   const got = await fetchMemo(signature, { rpcUrl, fetch: f, timeoutMs, commitment, expectSigner, expectOperators, verifySignature });
   if (!got.ok) return got;
   const res = await verifyAgainstMemo({ ...(rest as object), memoText: got.memo } as VerifyInput);
-  return res.ok ? { ...res, feePayer: got.feePayer, signers: got.signers, slot: got.slot, signature, signatureCheck: got.signatureCheck } : res;
+  return res.ok ? { ...res, feePayer: got.feePayer, signers: got.signers, slot: got.slot, blockTime: got.blockTime, signature, signatureCheck: got.signatureCheck } : res;
 }

@@ -23,7 +23,11 @@ const opts = (f: typeof fetch) => ({ rpcUrl: "https://rpc.example", fetch: f });
 
 describe("fetchMemo", () => {
   it("reads the memo, fee payer and slot", async () => {
-    expect(await fetchMemo(SIG, opts(reply(tx("hello"))))).toEqual({ ok: true, memo: "hello", feePayer: PAYER, signers: [PAYER], slot: 77, signatureCheck: "not_requested" });
+    expect(await fetchMemo(SIG, opts(reply(tx("hello"))))).toEqual({ ok: true, memo: "hello", feePayer: PAYER, signers: [PAYER], slot: 77, blockTime: null, signatureCheck: "not_requested" });
+  });
+  it("passes on the block time the RPC reports, for the registration timing rule (SPEC 7.6)", async () => {
+    expect(await fetchMemo(SIG, opts(reply({ ...tx("hello"), blockTime: 1797999999 })))).toMatchObject({ ok: true, blockTime: 1797999999 });
+    expect(await fetchMemo(SIG, opts(reply({ ...tx("hello"), blockTime: "soon" })))).toMatchObject({ ok: true, blockTime: null });
   });
   it("counts every Memo-program instruction, parsed or not: a second one is refused, never 'take the first'", async () => {
     const two = tx("chartrunner:v1:cup:c1:" + "a".repeat(64) + ":1");
@@ -110,7 +114,7 @@ describe("fetchMemo: account-key shapes and the signer model (SPEC 2.4 rule 6)",
   it("a v0 transaction with lookup-table addresses: loaded keys never count as signers", async () => {
     const keys = [key(OPERATOR, true), key(MEMO_PROGRAM_ID, false), key(LOADED, false, "lookupTable")];
     const v0 = withKeys(cupMemo, keys, { addressTableLookups: [{ accountKey: OTHER, writableIndexes: [], readonlyIndexes: [0] }] });
-    expect(await fetchMemo(SIG, { ...opts(reply(v0)), expectSigner: OPERATOR })).toEqual({ ok: true, memo: cupMemo, feePayer: OPERATOR, signers: [OPERATOR], slot: 90, signatureCheck: "not_requested" });
+    expect(await fetchMemo(SIG, { ...opts(reply(v0)), expectSigner: OPERATOR })).toEqual({ ok: true, memo: cupMemo, feePayer: OPERATOR, signers: [OPERATOR], slot: 90, blockTime: null, signatureCheck: "not_requested" });
     // A user kind cannot be "signed" by an address that only arrived through a lookup table.
     expect(await fetchMemo(SIG, { ...opts(reply(withKeys(mapMemo, keys))), expectSigner: LOADED })).toMatchObject({ ok: false, reason: "signer_mismatch" });
   });
