@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkCupPayments, cupPayLeaf, formatMemo, merkleRoot, type LeafEntry } from "../index.ts";
+import { checkCupPayments, cupPayLeaf, formatMemo, merkleRoot, readCupPayment, type LeafEntry } from "../index.ts";
 import { main } from "../cli.ts";
 
 // A payment leaf is only a claim: the transfer itself is read from the chain (SPEC 7.8).
@@ -55,6 +55,14 @@ describe("checkCupPayments", () => {
     expect(await check(payment({}, { postTokenBalances: [{ mint: MINT, uiTokenAmount: { amount: "500" } }] }))).toMatchObject({ reason: "payment_unchecked" });
     expect(await check(payment({ blockTime: null }), undefined, { anchorBlockTime: AT })).toMatchObject({ reason: "payment_unchecked" });
     expect(await checkCupPayments(await both(), { rpcUrl: "https://rpc.example", fetch: async () => new Response("", { status: 503 }) })).toMatchObject({ reason: "payment_unchecked" });
+  });
+  it("reads what a wallet gained", async () => {
+    const read = (to: string, tx: unknown = payment()) => readCupPayment({ signature: PAID, to, mint: MINT }, { rpcUrl: "https://rpc.example", fetch: rpc({ [PAID]: tx }) });
+    expect(await read(ANN)).toEqual({ ok: true, amount: 500n, slot: 5, blockTime: AT });
+    expect(await read(OPERATOR)).toMatchObject({ amount: -800n });
+    expect(await read("7".repeat(40))).toMatchObject({ amount: 0n });
+    expect(await read(ANN, null)).toMatchObject({ ok: false, reason: "payment_missing" });
+    expect(await readCupPayment({ signature: PAID, to: ANN, mint: MINT }, { rpcUrl: "" })).toMatchObject({ ok: false, reason: "payment_unchecked" });
   });
   it("refuses one transfer listed for two players", async () => {
     expect(await check(payment(), [await leaf(), await leaf({ userId: "u2", rank: 2 })])).toMatchObject({ reason: "leaf_schema" });
