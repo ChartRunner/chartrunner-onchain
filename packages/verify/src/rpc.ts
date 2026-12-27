@@ -157,7 +157,7 @@ async function getTransaction(doFetch: typeof fetch, url: URL, signature: string
     const res = await doFetch(url.toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding, maxSupportedTransactionVersion: 0, commitment }] }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getTransaction", params: [signature, { encoding, maxSupportedTransactionVersion: 1, commitment }] }),
       signal: AbortSignal.timeout(timeoutMs ?? 15_000),
     });
     if (!res.ok) return { ok: false, fail: bad("rpc_unreachable", `RPC answered HTTP ${res.status}.`) };

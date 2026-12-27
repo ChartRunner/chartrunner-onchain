@@ -36,6 +36,26 @@ async function signedTx(payer: Awaited<ReturnType<typeof keypair>>, memos: strin
   return { signature: base58Encode(sig), base64: Buffer.from(wire).toString("base64"), wire };
 }
 
+/** The same as a version 1 transaction: message first (with a priority fee and a compute limit), signature last. */
+async function signedV1(payer: Awaited<ReturnType<typeof keypair>>, memos: string[], version = 0x81) {
+  const data = memos.map((m) => new TextEncoder().encode(m));
+  const message = Uint8Array.from([
+    version, 1, 0, 1, ...[0b111, 0, 0, 0], ...crypto.getRandomValues(new Uint8Array(32)), data.length, 2, ...payer.pub, ...base58Decode(MEMO_PROGRAM_ID)!,
+    ...new Uint8Array(12).fill(7), ...data.flatMap((d) => [1, 1, d.length & 0xff, d.length >> 8]), ...data.flatMap((d) => [0, ...d]),
+  ]);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, payer.kp.privateKey, message));
+  const wire = Uint8Array.from([...message, ...sig]);
+  return { signature: base58Encode(sig), base64: Buffer.from(wire).toString("base64"), wire };
+}
+
+/** A real mainnet version 1 transaction (slot 486711929, two signature-covered instructions, no memo). */
+const REAL_V1 = {
+  signature: "33rrzp8XLRHouTyrQWMfuZgM8RQNzskDMrJSDxjX6k5DDXaauX4Jyu6RswAaarVQgvv5kHGkwbrEAYzGrUV3V7kw",
+  signer: "56Tok4NBV1aJJDLwxHUMmP1LuQTsSk5EteypoBpUXCJ8",
+  base64:
+    "gQEADgwAAADkVLulEIX2AZ85byfMKu7B03qTCXjan0EDB3Qtnl+EnQIdPNT2FpSD8m+g07JGHDN4iCtTc4rOZ0XXK0YCqdJwmq0Zw6iN5LmUPDvSbPYu2CA67hI82TU/u6jR0DABqz9KDx/qdDnzzrTE70u5zHvuQKGmJhcbaEFf7e1At6iVb4TnMRLmaZIdDSeOzg5vOBTT6jDrmu694fLUUGkvx7JJy8w+yacJZRJGx83hYfRgnUX/QKZALMLlC54Hfo9bbB4rxE8FUEshEsfwzSFcKaXHxMYSxDZ4E/EG8znl/K94rAwTculYLTWZxMY2wYz8Ht4+Dadz50TrdTH1KYMC41FAlbiItJMA3w0AMsbzfu75Z+hJj/fytG2MpmLeSIR24aQCtI6+KFljVGPO6aW9Hm0QeMeVaYxHO9YvE03mIw96LtkjrhOElW8e97fG0GsZEPa2JYGbwHmxzrBc/K7rZzcbSM67U17uUpC4IsVPrnQ3Ck5t84n55dDUDA307VgviivfQ7+XG1kQi1uFoE+wk/HiG04/1MTI9IfdCblXUnafDdjDyGw7UFwzk8AIvNrrnRmaBMupNuMAuiduC7XT0hn0B5rO9fgUajhUCZZk343n6TpeRdEIA4yX+bX+RkTIuETQK/PPA62V+xj/HQQYKiwWNMrKYRlVveXAK/s5aRNylzp1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABVuD2k2Zaz0TbFWi/F1uqUYnLl/XS/ztlXSu2/W0YsAabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABBqfVFxksXFEhjMlMPUrxf1ja7gibof1E49vZigAAAAAG3fbh12Whk9nL4UbO63msHLSF7V9bN5E6jPWFfv8AqQbd9uHudY/eGEJdvORszdq2GvxNg7kNJ/69+SjYoYv8DBTe/IJexnaUJQgYu2VAZfQpjTFW1XG01PgJDBjpqGM6hl5p7g9UgMq89mNX5NwvGNWNRcHqdIn7NyPZeTxypkt2rIx7W5ZntrVZo+vk/sO4cm3KQXs4myAlwUwBszHmTc5XY3ZiUFPxF06Gu6Jdbkc0AMcMGHPP6oLQ2XZ+00+JC6ZE/h9VqhnxHNLS7BTTIztuCkvq7vcraYWOIeFw1oyXJY9OJInxuz0QKRSODYMLWhOZ2v8QhASOe9jb6fhZrPE26wH8HE6IPSPItYRKtZo39mrdV8XprDtT4FnTXGTlSnCVKIOfYcC5uGB5iRwTkhbkenG2L7c77HIWlFh0XmCuCgAAAAAEEB0IAA8CDAAWAhgRCQgHAA8VBgQFAxkMCgEOFBMUGhwSGxAXDbvLEh/O7f4pAAsCAAAAoIYBAAAAAABmgAWOPohdVSW+mJb0E8Rk3VLF6C1rXcI5HXLcojOT0pBiEiotCroUfP2TAxeqEX1Qj9ADlw7kL72JH25FgWUM",
+};
+
 const parsedTx = (signature: string, payer: string, memos: string[]) => ({
   slot: 77,
   meta: { err: null },
@@ -73,6 +93,26 @@ describe("checkTransactionSignatures", () => {
     const tampered = Uint8Array.from(t.wire);
     tampered[tampered.length - 1]! ^= 1; // "hellp"
     expect(await checkTransactionSignatures(Buffer.from(tampered).toString("base64"), MEMO_PROGRAM_ID)).toMatchObject({ ok: false, reason: "bad_signature" });
+  });
+  it("verifies version 1: a real mainnet transaction, and memos read from the signed bytes", async () => {
+    expect(await checkTransactionSignatures(REAL_V1.base64, MEMO_PROGRAM_ID)).toEqual({ ok: true, status: "verified", facts: { signatures: [REAL_V1.signature], signers: [REAL_V1.signer], memos: [] } });
+    const payer = await keypair();
+    const long = "x".repeat(300);
+    const t = await signedV1(payer, ["hello", long]);
+    expect(await checkTransactionSignatures(t.base64, MEMO_PROGRAM_ID)).toEqual({ ok: true, status: "verified", facts: { signatures: [t.signature], signers: [payer.address], memos: ["hello", long] } });
+  });
+  it("rejects a tampered, truncated or extended version 1 transaction, an unknown config and version 2", async () => {
+    const payer = await keypair();
+    const t = await signedV1(payer, ["hello"]);
+    const check = (w: Uint8Array) => checkTransactionSignatures(Buffer.from(w).toString("base64"), MEMO_PROGRAM_ID);
+    const set = (at: number, v: number) => Uint8Array.from(t.wire, (b, i) => (i === at ? v : b));
+    expect(await check(set(t.wire.length - 65, 0x70))).toMatchObject({ ok: false, reason: "bad_signature" }); // "hellp"
+    expect(await check(t.wire.subarray(0, -1))).toMatchObject({ ok: false, reason: "tx_undecodable" });
+    expect(await check(Uint8Array.from([...t.wire, 0]))).toMatchObject({ ok: false, reason: "tx_undecodable" });
+    expect(await check(set(4, 0b100111))).toMatchObject({ ok: false, reason: "tx_undecodable" });
+    expect(await check(set(5, 1))).toMatchObject({ ok: false, reason: "tx_undecodable" });
+    const v2 = await signedV1(payer, ["hello"], 0x82);
+    expect(await check(v2.wire)).toMatchObject({ ok: false, reason: "tx_undecodable" });
   });
   it("rejects undecodable input", async () => {
     expect(await checkTransactionSignatures("not base64!", MEMO_PROGRAM_ID)).toMatchObject({ ok: false, reason: "tx_undecodable" });

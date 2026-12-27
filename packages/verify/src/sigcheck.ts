@@ -107,8 +107,58 @@ export type LocalSignatureCheck =
   | { ok: true; status: "unsupported"; facts: SignedTransactionFacts }
   | { ok: false; reason: "tx_undecodable" | "bad_signature"; message: string };
 
-/** Decode a base64 wire transaction (legacy or v0). Throws on malformed input. */
-export function decodeTransaction(wire: Uint8Array, memoProgramId: string): { facts: SignedTransactionFacts; message: Uint8Array; rawSignatures: Uint8Array[]; keys: Uint8Array[] } {
+type DecodedTransaction = { facts: SignedTransactionFacts; message: Uint8Array; rawSignatures: Uint8Array[]; keys: Uint8Array[] };
+
+/** Text of an SPL Memo instruction, null when it is not valid UTF-8. */
+function memoText(data: Uint8Array): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(data);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Version 1 wire format: the message (0x81, header, config mask, blockhash, counts, accounts, config values, all
+ * instruction headers, all instruction payloads) comes first, one signature per required signer follows it. There are no
+ * lookup tables. The signatures cover the whole message, the version byte included.
+ */
+function decodeV1(wire: Uint8Array, memoProgramId: string): DecodedTransaction {
+  const m = new Reader(wire);
+  m.u8(); // version byte, checked by the caller
+  const numRequired = m.u8();
+  m.bytes(2); // readonly signed, readonly unsigned
+  const mask = m.u8();
+  // Bits 0 and 1 together: a u64 priority fee; bits 2 to 4: one u32 each. An unknown bit has an unknown length.
+  if (m.u8() !== 0 || m.u8() !== 0 || m.u8() !== 0 || mask > 0b11111 || (mask & 0b11) === 0b01 || (mask & 0b11) === 0b10) throw new RangeError("unsupported transaction config");
+  m.bytes(32); // recent blockhash
+  const nIx = m.u8();
+  const nKeys = m.u8();
+  const keys: Uint8Array[] = [];
+  for (let i = 0; i < nKeys; i++) keys.push(m.bytes(32));
+  m.bytes((mask & 0b11 ? 8 : 0) + [0b100, 0b1000, 0b10000].filter((bit) => mask & bit).length * 4);
+  const headers: { program: number; accounts: number; data: number }[] = [];
+  for (let i = 0; i < nIx; i++) headers.push({ program: m.u8(), accounts: m.u8(), data: m.u8() | (m.u8() << 8) });
+  const memos: (string | null)[] = [];
+  for (const h of headers) {
+    m.bytes(h.accounts);
+    const data = m.bytes(h.data);
+    const program = keys[h.program];
+    if (program && base58Encode(program) === memoProgramId) memos.push(memoText(data));
+  }
+  const message = wire.subarray(0, m.pos);
+  if (numRequired === 0 || numRequired > nKeys || wire.length !== m.pos + 64 * numRequired) throw new RangeError("signature count does not match the message header");
+  const rawSignatures: Uint8Array[] = [];
+  for (let i = 0; i < numRequired; i++) rawSignatures.push(m.bytes(64));
+  return { facts: { signatures: rawSignatures.map(base58Encode), signers: keys.slice(0, numRequired).map(base58Encode), memos }, message, rawSignatures, keys };
+}
+
+/** Decode a wire transaction (legacy, version 0 or version 1). Throws on malformed input and on any other version. */
+export function decodeTransaction(wire: Uint8Array, memoProgramId: string): DecodedTransaction {
+  // Legacy and v0 start with the signature count; a set high bit there is a message that comes first (version 1 on).
+  const lead = wire[0] ?? 0;
+  if (lead === 0x81) return decodeV1(wire, memoProgramId);
+  if (lead & 0x80) throw new RangeError("unsupported transaction version");
   const r = new Reader(wire);
   const nSig = r.shortvec();
   const rawSignatures: Uint8Array[] = [];
@@ -130,7 +180,6 @@ export function decodeTransaction(wire: Uint8Array, memoProgramId: string): { fa
   m.bytes(32); // recent blockhash
   const nIx = m.shortvec();
   const memos: (string | null)[] = [];
-  const utf8 = new TextDecoder("utf-8", { fatal: true });
   for (let i = 0; i < nIx; i++) {
     const programIndex = m.u8();
     const nAcc = m.shortvec();
@@ -138,13 +187,7 @@ export function decodeTransaction(wire: Uint8Array, memoProgramId: string): { fa
     const data = m.bytes(m.shortvec());
     // Programs are always static keys (the runtime refuses a program id loaded from a lookup table).
     const program = keys[programIndex];
-    if (program && base58Encode(program) === memoProgramId) {
-      try {
-        memos.push(utf8.decode(data));
-      } catch {
-        memos.push(null);
-      }
-    }
+    if (program && base58Encode(program) === memoProgramId) memos.push(memoText(data));
   }
   if (nSig !== numRequired || numRequired === 0 || numRequired > nKeys) throw new RangeError("signature count does not match the message header");
   const signers = keys.slice(0, numRequired).map(base58Encode);
