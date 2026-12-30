@@ -51,8 +51,7 @@ Not yet shown here: a Backpack swap (Backpack does not edit transactions), and a
 
 ## Phoenix perps
 
-Copied from [ChartRunner/chartrunner-phoenix](https://github.com/ChartRunner/chartrunner-phoenix#on-chain-proof-solana-mainnet-phoenix-perps-via-chartrunner),
-which stays the main record for Phoenix. Perps use leverage and can be liquidated. All prepared, inspected and sent by
+This page is the main record of these trades. Perps use leverage and can be liquidated. All prepared, inspected and sent by
 ChartRunner, signed by the trader's wallet; all finalized with no error (checked Dec 8, 2026):
 
 | UTC | Step | Signature |
@@ -79,8 +78,17 @@ Every wallet-edited transaction is logged on our server with what the wallet cha
 `[perps] wallet-edited transaction accepted: kind=order; added: lighthouse(d6,a1,signer,rw); budget changed (limit
 294792, price 58519 -> limit 314792, price 100000); blockhash same; lookups rebuilt; instructions 6 -> 7`.
 
+How an order gets on chain:
+
+1. **Prepare.** Phoenix's API builds the instructions, ChartRunner assembles the transaction and decodes it again: allowed
+   programs, exact accounts, amounts, builder fee, fee cap. It is simulated before the wallet sees it.
+2. **Sign.** The trader's wallet signs. Backpack leaves the transaction unchanged, Phantom and Solflare add Lighthouse
+   instructions. ChartRunner's server never signs.
+3. **Send.** ChartRunner compares the signed transaction with the prepared one on resolved accounts and accepts only edits
+   that do not change its meaning. Then it sends it until it lands or its blockhash expires. For a registration, Phoenix adds
+   its own onboarder signature.
+
 Builder fee collected on-chain by ChartRunner's builder account (authority
 `FNPSXjS3WNkaHjwkeKNv3DF9xDbqsYriZJm7XTzbnZf9`): 2,314 raw USDC units (0.002314 USDC) at slot 478218853, from the test
 trades above. Real money stays off for the public in production until geofencing and an allowlist are switched on; trades above were
-made on our hosted preview with a $1–10 cap. Judges who want to test the real path: message `ssjjul3` on GitHub and we open a
-test window on the hosted preview.
+made on our hosted preview with a $1–10 cap.

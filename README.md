@@ -24,6 +24,8 @@ This repository contains:
 - [`examples/`](examples): an offline verification you can run now, and a template for checking a devnet transaction.
 - [`trading-proofs/`](trading-proofs): a separate list of real mainnet trades through ChartRunner (Jupiter spot swaps,
   Phoenix perps) with explorer links. Not anchors, not part of the format, not checked by the verifier.
+- [`arcade-boards/`](arcade-boards): how to read the daily minigame scoreboards on Solana devnet, with a small script. Also
+  separate: game points only, not anchors, not part of the format.
 
 Not in this repository: the archived v1 Anchor programs (devnet only, unaudited). Anchors do not use a custom program;
 they are plain SPL Memo transactions.
