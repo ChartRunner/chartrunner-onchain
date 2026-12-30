@@ -51,6 +51,11 @@ What is live on mainnet today:
 - Battles have their own kind, `battle` (id the 4-hour UTC window `YYYY-MM-DDTHH`, one leaf per final standing of every
   battle frozen in it), specified in [SPEC.md section 7.5](SPEC.md#75-battle-leaf-battle). As of 2026-12-08 no
   `battle` anchor has been posted yet.
+- Two more kinds describe a cup before its result: `cupreg` (its rules, written before it starts) and `cupfield` (who was
+  in it when it started), specified in [SPEC.md sections 7.6 and 7.7](SPEC.md#76-cup-registration-leaf-cupreg). As of
+  2026-12-22 no anchor of either kind has been posted yet.
+- `cuppay` lists the prizes that were paid, each with the signature of its transfer, specified in
+  [SPEC.md section 7.8](SPEC.md#78-cup-payment-leaf-cuppay). As of 2026-12-22 no anchor of this kind has been posted yet.
 - The app's `/verify` page runs the library in this repository in the browser.
 
 Real trades are a separate kind of evidence and live in their own folder,
